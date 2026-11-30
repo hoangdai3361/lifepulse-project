@@ -1,0 +1,6 @@
+{
+  "name": "LifePulse — Life Simulator",
+  "description": "A bilingual English/Vietnamese BitLife-inspired text life simulation game with dual USD/VND currency, careers, relationships, assets, and branching life events.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

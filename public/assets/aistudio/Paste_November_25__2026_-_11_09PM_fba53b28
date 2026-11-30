@@ -1,0 +1,197 @@
+Keep all existing UI styling, custom circular SVG badge aesthetics, `EN`/`VI` bilingual translation system, `USD`/`VND` currency toggle (`1 USD = 25,000 VND`), large-number shortening (`billion`, `trillion`, `quadrillion`), formal/grounded writing tone, Starting Life Classes, Tết Lucky Money, Rentable Real Estate (up to `$100B`), CEO/Stock Market, Politics/War, Nepo Baby tax-siphoning, 5-country Universities/Exams (20–32 real universities per country), Study Abroad + Merit Scholarships, Diploma-tier hiring odds, and `localStorage` auto-save **completely intact**.
+
+Apply all of the following fixes, career systems, world-building mechanics, Mutant Mode features, and interactive minigames in one complete, zero-placeholder update (with custom multi-color circular SVG badges `<svg viewBox="0 0 48 48">` and full `EN`/`VI` translations for every new action):
+
+---
+
+### 1. Fix National Entrance Exam Scoring Formulas (All 5 Countries) & 10-Question US SAT
+Audit and fix the Age 18 national entrance exam calculation logic so scores match real-world scales and university cutoffs accurately:
+- **Vietnam (`Thi Tốt Nghiệp THPT Quốc Gia` — `/ 30.0` pts):**
+  - Each of the 4 taken subjects (Math, Literature, + 2 electives) has 4 progressive questions worth **`4 pts` (Q1), `3 pts` (Q2), `2 pts` (Q3), `1 pt` (Q4)** = **`10.0` points max per subject** (`0` pts for wrong answers).
+  - **Fix the Total Score Formula:** Do **not** sum all 4 subjects (`/40`) and do **not** average them (`/10`). Sum **only the 3 subjects belonging to the player's selected admission combination (`Tổ hợp xét tuyển`)**—e.g., `A00` (`Math + Physics + Chemistry`), `A01` (`Math + Physics + English`), `D01` (`Math + Literature + English`), `B00` (`Math + Chemistry + Biology`), or `C00` (`Literature + History + Geography`)—out of **`30.0` points**. Display each individual subject score (`/10`) alongside the 3-subject combination total (`/30`).
+- **United States (`SAT` — `400 to 1600` pts with 10 Questions):**
+  - Expand the SAT exam to **5 Reading & Writing (Verbal) questions** and **5 Math questions** (10 progressive-difficulty questions total).
+  - Score Verbal (`200–800`) and Math (`200–800`) separately: base `200` + question accuracy points across the 5 questions (`400` max per section) + Smarts/GPA readiness bonus (`200` max), capped at `800` per section (`1600` total) so missing one or two questions still allows strong students to reach competitive cutoffs.
+- **South Korea (`Suneung / 수능` — `/ 400` pts):**
+  - Score each of the 4 subjects (`Korean, Math, English, Elective`) out of `100` (`10` pts per question scaled `40 → 30 → 20 → 10`) and sum all 4 for `/400` points, mapping cleanly to `Grade 1` (`375+`) down to `Grade 9` (`<180`).
+- **Japan (`Kyotsu Common Test` — `/ 900` pts):**
+  - Score `Japanese` (`/200`), `Math` (`/200`), `English` (`/200`), and `Science/Social Studies` (`/300`) based on the 4 questions per subject and sum all four for `/900` points.
+- **England (`A-Levels & UCAS` — `48 to 168` pts):**
+  - Convert each of the 3 A-Level subject scores (`/10`) into official grades: `10 = A* (56 UCAS)`, `8–9 = A (48 UCAS)`, `6–7 = B (40 UCAS)`, `4–5 = C (32 UCAS)`, `2–3 = D (24 UCAS)`, `0–1 = E (16 UCAS)`, and sum the 3 subjects (`48–168` UCAS points).
+
+---
+
+### 2. Expanded University Major-Specific Job Tracks
+Expand the **Job Listings** in the **Occupation** tab with dozens of realistic careers strictly gated by the **University Major** the player graduated with (while keeping general/entry-level jobs open to everyone):
+- **Computer Science / IT (`Công nghệ thông tin`):** Junior Developer → Full-Stack Engineer → AI/ML Architect → Principal Engineer → CTO; Cybersecurity Analyst; Game Developer.
+- **Medicine / Pharmacy (`Y Dược`):** Medical Resident → General Practitioner → Neurosurgeon / Cardiologist → Chief of Surgery → Hospital Director; Clinical Pharmacist.
+- **Law (`Luật`):** Paralegal → Junior Associate → Corporate Attorney / Criminal Defense Lawyer → Senior Partner → Supreme Court Judge.
+- **Business / Economics / Finance (`Kinh tế / Tài chính`):** Financial Analyst → Investment Banker → Hedge Fund Manager → VP of Finance → CFO; Management Consultant; Supply Chain Director.
+- **Engineering (`Kỹ thuật`):** Mechanical Engineer, Civil/Structural Engineer, Aerospace Engineer, Semiconductor Hardware Engineer, Chief Engineer.
+- **Natural Sciences (`Khoa học Tự nhiên`):** Biotech Researcher, Pharmaceutical Scientist, Data Scientist, Quantum Physicist, Environmental Consultant.
+- **Arts / Design / Media (`Nghệ thuật / Truyền thông`):** UX/UI Designer, Creative Director, Film Producer, Senior Architect, Investigative Journalist.
+- **Education / Social Sciences (`Sư phạm / Xã hội`):** High School Teacher, University Lecturer/Professor, Clinical Psychologist, Diplomat / Foreign Service Officer.
+
+---
+
+### 3. Military & Police Career Tracks (`Quân đội` & `Công an`)
+Add dedicated **Military (`Quân đội`)** and **Police (`Công an`)** career tracks in the **Occupation** tab (with custom multi-color circular SVG badges for enlistment, academies, rank insignias, strategy puzzles, and power abuse):
+- **Strict Entry Prerequisites (Blocked from Standard Job Board):**
+  1. **Mandatory Military Service (`Nghĩa vụ quân sự` — Age 18+):** Enlisting for a 2-year term (available in Vietnam and equivalent military service in US, South Korea, Japan, and England). Completing service with high performance unlocks entry as an officer in the **Military** track.
+  2. **Police / Security Academy (`Học viện Công an / Học viện An ninh` — Age 18 University Option):** Passing the national entrance exam and graduating from the **Police Academy** unlocks entry as an officer in the **Police** track.
+- **Complete 12-Rank Officer Progression (`Thiếu úy` → `Đại tướng`):**
+  - **Company-Grade Ranks (`Cấp Úy` — Minimum `2 Years` in each rank + `100%` Approval Rating required):**
+    1. **Thiếu úy** (Second Lieutenant) → 2. **Trung úy** (First Lieutenant) → 3. **Thượng úy** (Senior Lieutenant) → 4. **Đại úy** (Captain)
+  - **Field-Grade Ranks (`Cấp Tá` — Minimum `4 Years` in each rank + `100%` Approval Rating required):**
+    5. **Thiếu tá** (Major) → 6. **Trung tá** (Lieutenant Colonel) → 7. **Thượng tá** (Senior Colonel) → 8. **Đại tá** (Colonel)
+  - **General-Grade Ranks (`Cấp Tướng` — Minimum `4 Years` in each rank + `100%` Approval Rating required):**
+    9. **Thiếu tướng** (Major General) → 10. **Trung tướng** (Lieutenant General) → 11. **Thượng tướng** (Senior General) → 12. **Đại tướng** (General)
+- **Special Promotion Bottleneck (`Trung tá` → `Thượng tá`):**
+  - Advancing from **Trung tá** to **Thượng tá** is exceptionally difficult. Even after completing **4+ years** at `Trung tá` with **`100%` Approval**, promotion is blocked unless the player passes **at least one** of two special requirements:
+    1. **Pass a High-Difficulty Command & Strategy Puzzle:** Complete a multi-step tactical, legal, or logistics case-study puzzle modal with zero mistakes (or win the **Diplomacy & Leverage Tug-of-War** command review).
+    2. **Leverage High-Level Connections (`Quan hệ cấp cao`):** Use an active **Nepo Baby** family background, a high-ranking political/official relationship (`>= 85%`), or a major career commendation medal earned during service.
+- **Scaled Corruption & Power Abuse (Unlocks at `Trung tá`):**
+  - Upon reaching **Trung tá**, unlock an **Authority & Power Abuse (`Quyền hạn & Lạm quyền`)** panel inside the Military/Police dashboard—functioning like the Presidential control system on a smaller, rank-scaled scope where both authority and financial payouts scale upward with every promotion (`Trung tá` → `Thượng tá` → `Đại tá` → `Thiếu tướng` → `Trung tướng` → `Thượng tướng` → `Đại tướng`):
+    - *Trung tá / Thượng tá:* Skim unit supply/logistics budgets, accept local permit/inspection bribes, dismiss minor traffic/civil infractions for associates (`$5,000 – $50,000 USD` scale).
+    - *Đại tá / Thiếu tướng:* Rig regional procurement contracts, protect underground gambling/smuggling rings, suppress local media/investigations (`$100,000 – $1,500,000 USD` scale).
+    - *Trung tướng / Thượng tướng / Đại tướng:* Divert national defense/security budgets, orchestrate high-level political cover-ups, control strategic state contracts (`$5,000,000 – $100,000,000+ USD` scale).
+  - Abusing power lowers **Karma** and builds **Inspection Heat (`Rủi ro thanh tra`)**, risking internal audits, demotion, dishonorable discharge, asset seizure, and prison.
+
+---
+
+### 4. Expanded Side Gigs (`12+` Choices) & Universal Action Result Pop-Ups (5 Random Outcomes Each)
+- **Expanded Side Gigs (`Việc làm thêm / Nghề tay trái`):** Add at least **12 distinct side hustles** in the **Occupation** tab (each with a custom multi-color circular SVG badge and country-adjusted payouts in base `USD`):
+  - **Low-Barrier Gigs (Age 16+):** Ride-Share / Delivery Driver (`Tài xế công nghệ`), Coffee Shop Barista, Retail Cashier, Pet Sitter / Dog Walker, Event Staff.
+  - **Skill-Based Gigs (Requires higher Smarts, Looks, or Majors):** Academic Tutor (`Gia sư`), Freelance Web/App Developer, Graphic Designer / Video Editor, Live-Stream Host, Fitness Personal Trainer, Indie Game Modder, Quantitative Crypto/Stock Analyst.
+- **Universal Action Result Pop-Up Modal (With 5 Random Outcomes Each):**
+  - Whenever the player clicks **any** side action across **Activities**, **Education**, **Occupation / Side Gigs**, **Relationships**, or **Assets**, immediately display a clean **Action Result Pop-Up Modal** summarizing what happened and the exact stat/money changes (in addition to logging it in the yearly feed).
+  - Every non-predetermined action (*Work Harder*, *Study Harder*, *Library Cram*, *Gym*, *Meditate*, *Martial Arts*, *Extracurriculars*, *Slack Off*, *Skip Class*, and every *Side Gig*) must have **5 distinct random outcome scenarios** in both **`EN`** and **`VI`**, randomly selecting one on each use with varied story text and stat/cash rewards or setbacks.
+
+---
+
+### 5. Parents' Occupations & Exact "Ask for Money" Decay Formula
+- **Show Parents' Jobs:** Generate and display each parent's exact **Job Title (`Nghề nghiệp`)** on their relationship card alongside their Annual Income and Total Net Worth (matching their country and Starting Life Class, or their Government Rank if Nepo Baby is enabled).
+- **Updated "Ask Parents for Money" Probability Formula:**
+  - Players can request `1%` up to `20%` of a parent's Total Net Worth.
+  - Set the base approval percentage using an exponential decay curve anchored at **`0.036%` when requesting `20%`**:
+    - `baseChance = 0.036 * Math.pow(1.436, 20 - requestedPercent)` (yields `~35.1%` at `1%`, `~8.3%` at `5%`, `~1.35%` at `10%`, and **exactly `0.036%` at `20%`**).
+  - **Relationship Bonus (`+5%` relative increase per relationship point):**
+    - `finalChance = Math.min(95, baseChance * (1 + 0.05 * parentRelationship))` (so at `20%` requested, `0` relationship = `0.036%`, and `100` relationship = `0.216%`).
+  - Display the live calculated approval percentage (`%`) directly inside the Ask for Money modal as the player moves the slider.
+
+---
+
+### 6. Six Endgame & World-Building Systems
+1. **Multi-Generation Legacy (`Chuyển sinh sang đời con`):** Upon death, let players either start fresh or **Continue as One of Their Children**—inheriting net worth (after local estate tax), rentable real estate portfolios, controlling shares in the family company, and **Elite / Nepo Baby** status if their parent reached high political, military/police, or billionaire CEO rank.
+2. **Personal Stock & Crypto Market + Insider Trading (`Đầu tư cá nhân`):** Add an **Investments** hub in **Assets** where any character (from age 16+) can buy/sell Blue-Chip Tech Stocks, Index Funds, Gold, and High-Volatility Cryptocurrencies with annual market cycles, plus high-risk **Insider Trading (`Tin nội gián`)** tips for CEOs, C-Suite executives, Politicians, High-Ranking Officers, and Nepo Babies.
+3. **Organized Crime Syndicate (`Thế giới ngầm`):** Add an underworld career ladder tailored to each of the 5 countries (`Associate → Enforcer → Captain → Underboss → Syndicate Boss`) with smuggling, extortion, high-stakes heists, turf defense, and **Money Laundering (`Rửa tiền`)** through owned **Real Estate** or **Companies**.
+4. **Fame, Entertainment & Pro Sports (`Người nổi tiếng`):** Add audition/tryout paths in **Occupation** for **Idol / Singer** (K-Pop / V-Pop / Pop), **Actor**, **Pro Athlete**, and **Content Creator / Streamer**, featuring a `0–100%` **Fame Meter**, brand endorsements, world tours, and launching a celebrity consumer brand.
+5. **Country Martial Arts & Billionaire Longevity (`Võ thuật & Kéo dài tuổi thọ`):** Add country-authentic martial arts training in **Activities**—**Vovinam** (Vietnam), **Taekwondo** (South Korea), **Karate / Judo** (Japan), **Boxing** (England), and **MMA / Wrestling** (United States)—with belt progression, tournaments, and higher survival odds in street muggings or prison fights, plus **Longevity Biohacking** clinics once net worth exceeds `$100M USD` to extend maximum lifespan past age `120`.
+6. **Dynamic Rival / Nemesis System (`Đối thủ truyền kiếp`):** Generate 1–2 persistent rivals across life stages (an academic rival in school, a coworker competing for promotions, a rival CEO, or an opposing political candidate) with direct interactions in **Relationships** to *Sabotage Reputation*, *Poach Talent*, *Outbid on Assets*, *Challenge Publicly*, or *Make Peace*.
+
+---
+
+### 7. Courtroom Trials & Interactive Prison Gameplay (`Tòa án & Nhà tù`)
+- **Pre-Trial & Courtroom Verdict Modal:** Whenever the player is arrested (for crime, corruption audits, tax siphoning, or insider trading), open an interactive **Courtroom Trial** flow before sentencing:
+  - Choose legal defense: **Public Defender** (free, low win rate), **Private Defense Attorney** (moderate fee), or **Elite Corporate Law Firm** (high fee, strong defense), or attempt the **Courtroom Contradiction Spotter** minigame.
+  - High-risk options: **Bribe the Judge** (scales with wealth, risks extra charges if caught) or **Pull Political / Nepo Baby / High-Rank Strings** to dismiss minor or moderate charges.
+- **Interactive Prison Hub (`Nhà tù`):** While incarcerated, replace standard work/school actions with a Prison menu:
+  - **Join Prison Gang / Faction:** Protects against inmate attacks but risks longer sentences during riots.
+  - **Prison Yard Workout:** Builds Health and Martial Arts combat strength.
+  - **Smuggle Contraband / Bribe Guards:** Earn underground prison cash or reduce sentence time.
+  - **Attempt Prison Escape:** Triggers the **Turn-Based Prison Escape Grid** minigame; escaping makes you a fugitive (forcing you to lay low or emigrate illegally).
+- **Criminal Record Consequences:** Leaving prison blocks Corporate, Police, Military, and Political careers unless you pay a steep legal fee to **Expunge Criminal Record** (eligible for non-violent offenses only), join an **Organized Crime Syndicate**, or earn money through private business and investments.
+
+---
+
+### 8. Secret Intelligence & Anomaly Containment Agency (`Cục Tình báo & Kiểm soát Dị nhân`)
+- **Covert Recruitment (Normal Human Runs):** High-performing **Military/Police** officers (`Đại úy` or higher with `100%` approval) or top **Computer Science / Engineering** graduates (`GPA >= 3.7` and `Smarts >= 85%`) can receive a classified invitation to join their country's **National Intelligence & Anomaly Agency**.
+- **Agency Career Ladder & Black-Budget Ops:**
+  - Climb 4 covert ranks: **Field Operative → Senior Handler → Division Chief → Agency Director**.
+  - **Classified Operations:** Run espionage missions in rival nations, intercept corporate/political traitors, deploy **AI Hunter Mechs** against rogue threats, and manage a **Black Budget** (with a high-risk option to quietly divert off-the-books funds into your personal account).
+
+---
+
+### 9. Raising & Grooming Your Kids (`Nuôi dạy Thế hệ sau`), Prenups & Wills
+- **Active Parenting Controls (Ages 0–18):** Add parenting actions on each child's card in **Relationships** so you can prepare your heir before continuing as them in **Multi-Generation Legacy**:
+  - **Hire Private Tutors:** Boosts child's Smarts and school GPA.
+  - **Enroll in Martial Arts:** Trains them in your country's discipline (*Vovinam, Taekwondo, Karate/Judo, Boxing, MMA*).
+  - **Push Academic / Career Track:** Increases their odds of qualifying for top universities or corporate tracks.
+  - **Give Generous Allowance:** Boosts child relationship and happiness, though over-spoiling lowers their discipline.
+- **Prenuptial Agreements (`Hợp đồng Tiền hôn nhân`):** Prompt players before marriage to request a prenup; marrying without one risks losing `50%` of personal cash, real estate, and company shares in a divorce.
+- **Will & Testament (`Di chúc`) & Inheritance Disputes:** Let players set their will (**Split Equally**, **Leave Everything to One Chosen Heir**, or **Donate to Charity**). Cutting a child out of a large fortune can trigger **Sibling Inheritance Lawsuits** after death.
+
+---
+
+### 10. Philanthropy, Political Lobbying & Late-Game Megaprojects (`Quyền lực mềm & Siêu dự án`)
+- **Private Philanthropy Foundation:** Donate millions or billions to **Medical Research**, **National University Scholarships**, or **Disaster Relief**—boosting Karma, Public Approval, and unlocking `Philanthropist` and `National Hero` ribbons.
+- **Political Lobbying (`Vận động hành lang`):** Funnel personal or corporate funds to political candidates to pass corporate tax cuts, lower anti-corruption inspection heat, or secure lucrative government defense/infrastructure contracts for your company.
+- **Billionaire Megaprojects (`$1B – $100B+` Scale):** Invest extreme wealth into **Orbital Space Colonies**, **Commercial Fusion Reactors**, or **Sovereign AI Superclusters**—generating massive prestige, annual tech dividends, and unique legacy achievements.
+
+---
+
+### 11. Stress, Burnout & Healthcare Tiers (`Căng thẳng & Hệ thống Y tế`)
+- **Stress & Burnout Meter (`0–100%`):** Intensive actions—cramming for national exams, working harder for `100%` Military/Police approval, running a public CEO empire, or governing as President—increase **Stress**. Taking vacations, meditating, training martial arts, and spending time with family lower it. Reaching `100%` Stress triggers severe burnout, hospitalization, or cardiac events.
+- **Three Healthcare Tiers:** When sick or injured, choose between:
+  1. **Public / Local Clinic:** Affordable/free, higher risk of misdiagnosis or slow recovery.
+  2. **Private Hospital:** Moderate cost, reliable treatment.
+  3. **VIP International Medical Center:** Very expensive, maximizes recovery speed and adds longevity bonuses.
+
+---
+
+### 12. Global Economic Cycles & World Crises (`Chu kỳ Kinh tế & Biến cố Vĩ mô`)
+- **Macroeconomic Cycles (Shifting every 3–6 years):** Simulate global **Economic Booms** (stocks/crypto surge, higher rental yields), **Stagnation**, and **Recessions / Market Crashes** (stock and real estate prices drop `30%–50%` for 2–3 years, creating buying opportunities for players holding cash reserves).
+- **Decade-Scale World Crises:** Trigger multi-year events such as **Global Pandemics** (pharma/biotech stocks surge, hospital strain), **AI Automation Waves** (tech stocks boom while entry-level wages stagnate), and **Energy / Supply Shocks** (testing national approval ratings if you are President).
+
+---
+
+### 13. Mutant Mode UI Transformation & Power Bar (`Sức mạnh`)
+When the player activates the secret **Mutant (`Dị nhân`)** birth trait (tapping the baby/character avatar 5 times or toggling the hidden genetic anomaly switch on the New Life screen):
+- **Exclusive Mutant UI Theme:** Transform the mobile container into a sleek **Obsidian & Crimson-Violet Dark Mode** with glowing bio-energy borders, a pulsing mutation aura around the evolving character portrait, and custom multi-color circular SVG badges (`<svg viewBox="0 0 48 48">`) for every mutant power, gig, and combat action.
+- **Power Bar Under the Money Bar (Mutant Mode Only):**
+  - Display a prominent, glowing **Power (`Sức mạnh`)** progress bar directly beneath the bank balance / money bar in the top header (hidden in normal human runs).
+  - Format the Power number using the global large-number shortener (e.g., `15,000`, `4.2M`, `3.8 billion`, `8.4 billion+`).
+  - **The `8.4 Billion` Humanity Threshold:** Mark **`8.4 billion` (`8,4 tỷ` — the total human population)** as the critical threshold on the Power Bar. Below `8.4B`, humanity's combined armies can still fight back and contain you; once **Power exceeds `8.4 billion`**, unlock the **`Stronger Than Humanity` (`Vượt qua Nhân loại`)** status and the endgame **Destroy Humanity** option.
+
+---
+
+### 14. Complex Mutant Life, Soul Consumption, City Destruction, Military Waves & Side Gigs
+Add a dedicated **Mutant Hub (`Năng lực Dị nhân`)** tab/drawer (alongside the **Sanity `Độ tỉnh táo`** and **Global Threat Level `Mức độ truy nã toàn cầu`** meters) with the following mechanics:
+- **Mutation Archetypes & Awakening Stages:** Roll or awaken a specific mutation class (*Soul Reaper / Bio-Vampiric*, *Psionic / Telekinetic*, *Omega Plasma*, or *Void / Shadow*) that evolves across 5 tiers (*Dormant → Awakened → Apex → Calamity → Transcendent*) as Power increases.
+- **Feeding on Human Souls (`Hấp thụ linh hồn` — glowing soul-orb SVG badge):**
+  - Choose between *Stalk Isolated Targets* (low Power gain, low Threat), *Drain a Crowded District* (high Power gain, medium Threat, -Sanity), and *Mass Soul Siphon* (massive exponential Power gain, major Threat spike, heavy -Sanity and -Karma).
+  - Consuming souls permanently increases the **Power Bar** and heals physical health.
+- **City Destruction (`Phá hủy Thành phố` — shattered skyline SVG badge):**
+  - Select real cities across the 5 countries (*Hanoi, Ho Chi Minh City, New York, Los Angeles, Seoul, Tokyo, London, etc.*) to devastate.
+  - Each city has a recommended **Power Requirement**, yields millions of harvested souls upon destruction, crashes local real estate/stock values, and triggers immediate military escalation.
+- **Fighting the Military (`Đối đầu Quân đội` — crosshair/tank SVG badge):**
+  - As Global Threat rises or you destroy cities, nations deploy escalating military waves against you: **Local SWAT & Special Forces** → **Armored Tank & Artillery Divisions** → **Stealth Fighter Jets & Ballistic Missiles** → **Global Coalition & Nuclear Strikes**.
+  - Survive or annihilate military forces to gain massive Power boosts and dismantle national defenses.
+- **Destroy Humanity (`Hủy diệt Nhân loại` — unlocks strictly when `Power > 8.4 billion`):**
+  - Unleashes a multi-stage global extinction event where humanity can no longer stop you, wiping out civilization and awarding the secret **`Apex World Ender` (`Kẻ Diệt Thế`)** ribbon in the Graveyard.
+- **Mutant Side Gigs & Random Events:**
+  - Add **6 secret Mutant Side Gigs** in the Occupation/Mutant menu (each with 5 random outcomes): *Underground Mutant Pit Fighter*, *Shadow Syndicate Enforcer*, *Psychic Corporate Espionage*, *Containment Lab Escape Extraction*, *Anomaly Relic Hunter*, and *Cult Leader*.
+  - Add 20+ mutant-specific annual random events (secret government containment lab ambushes, fanatic cults offering soul sacrifices, mutation overdrive surges, and Sanity hallucinations when Sanity drops below `30%`).
+
+---
+
+### 15. Rival Opponent Mutants & Fighting AI Robots Tactical Combat Minigame
+- **Interactive Tactical Combat Minigame (`Đấu trường Dị nhân & Robot AI`):**
+  - Triggered when ambushed by **Government AI Hunter Robots / Mechs (`Robot Săn Dị Nhân AI`)** at high Threat Levels, or when challenged by **Rival Rogue Mutants (`Dị nhân Đối thủ`)** in the Relationships/Mutant tab.
+  - Opens an interactive **Turn-Based Combat Modal** showing both combatants' **HP**, **Energy**, and **Power Rating**, with 4 tactical moves:
+    1. **Soul / Energy Blast (`Oanh kích Năng lượng`):** High direct damage.
+    2. **Psychic / Kinetic Barrier (`Khiên Chắn Tâm Linh`):** Blocks incoming heavy attacks and reflects damage.
+    3. **Overdrive Surge (`Bộc phát Giới hạn`):** Consumes Sanity for massive critical damage.
+    4. **Siphon / EMP Drain (`Hấp thụ / Xung điện từ`):** Steals Energy from rival mutants or disrupts AI robot circuits.
+  - **Rewards & Stakes:** Defeating a rival mutant absorbs a portion of their **Power** directly into your Power Bar; destroying AI Hunter Robots yields salvaged tech worth millions; losing risks capture in a high-security suppression facility (requiring the Prison/Lab Escape Grid minigame) or death.
+
+---
+
+### 16. Six Practical Interactive Minigames Across Core Loops
+Implement these 6 fast, touch/click-friendly React minigames inside clean modal overlays (fully localized in `EN` and `VI`):
+1. **Turn-Based Prison & Containment Lab Escape Grid:** A `6×6` or `7×7` tile grid triggered when attempting a breakout from Prison or a Mutant Suppression Facility—move 1 square per turn toward the exit while avoiding patrolling guards' highlighted sightlines.
+2. **4-Digit Vault / Hack Deduction:** A Mastermind/Wordle-style keypad puzzle with 5 attempts to crack a 4-digit code (`Green` = exact match, `Yellow` = wrong position; high Smarts reveals 1 starting digit), triggered during Organized Crime heists, Intelligence Agency espionage, and Insider Trading hacks.
+3. **Martial Arts Timing Bar:** A horizontal gauge with a moving cursor triggered during **Vovinam, Taekwondo, Karate/Judo, Boxing, and MMA** tournaments—tap **Strike / Counter** inside the shrinking green target zone across 3 rounds to win championships.
+4. **Live Market Ticker Rush:** A 15-second rapid price-chart minigame triggered during volatile IPO launches or major Stock/Crypto news events—click **Buy** and **Sell** in real time before the closing bell to lock in trading profits.
+5. **Courtroom Contradiction Spotter:** Triggered during **Courtroom Trials**—read a short 3-line witness statement alongside 3 pieces of evidence and click the conflicting piece of evidence to collapse the prosecution's case.
+6. **Diplomacy & Leverage Tug-of-War:** A balance meter between *Concession* and *Pressure* triggered during **Presidential** peace treaties, **CEO** hostile takeovers, and **Military/Police** `Trung tá → Thượng tá` command reviews—play 3 strategy cards in sequence to push the indicator into the agreement zone.
