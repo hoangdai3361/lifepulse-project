@@ -110,12 +110,24 @@ export function generateParentJobTitle(
  *   (0.036% at rel=0, 0.216% at rel=100 for 20% request)
  * - Returns probability in [0, 0.95].
  */
-export function getAskMoneyAcceptanceChance(parent: Person, amountUsd: number): number {
+export function getAskMoneyAcceptanceChance(
+  parent: Person,
+  amountUsd: number,
+  familyDynamic?: import('../types').FamilyDynamicType
+): number {
+  if (familyDynamic === 'orphan' || familyDynamic === 'parentless') return 0;
   const nw = Math.max(1, parent.netWorth ?? 0);
   const requestedPercent = Math.min(20, Math.max(1, (amountUsd / nw) * 100));
   const baseChancePct = 0.036 * Math.pow(1.436, 20 - requestedPercent);
   const rel = Math.max(0, Math.min(100, parent.relationship));
-  const finalChancePct = Math.min(95, baseChancePct * (1 + 0.05 * rel));
+  let finalChancePct = Math.min(95, baseChancePct * (1 + 0.05 * rel));
+  if (familyDynamic === 'loving') {
+    finalChancePct = Math.min(95, finalChancePct * 1.15);
+  } else if (familyDynamic === 'divorced') {
+    finalChancePct *= 0.85;
+  } else if (familyDynamic === 'abusive') {
+    finalChancePct *= 0.35;
+  }
   return Math.max(0, Math.min(0.95, finalChancePct / 100));
 }
 

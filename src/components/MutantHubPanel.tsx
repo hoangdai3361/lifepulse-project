@@ -13,6 +13,7 @@ import {
   BULLET_HELL_TIERS,
   computeBulletHellAutoResolveChance,
   computeDestroyHumanityScaling,
+  hasClaimedBulletHellWaveRewardThisYear,
 } from '../game/bulletHellEngine';
 import { getDestroyHumanityRequirements, isMutantAwakened } from '../game/mutantEngine';
 import type {
@@ -490,17 +491,26 @@ export const MutantHubPanel: React.FC<MutantHubPanelProps> = ({
                         >
                           {t('bulletHellPlayBtn', lang)}
                         </button>
-                        {clearedManually && onAutoResolveWave && (
-                          <button
-                            type="button"
-                            disabled={m.containmentCaptured}
-                            data-testid={`autoresolve-bullet-hell-tier-${tierSpec.tier}`}
-                            onClick={() => onAutoResolveWave(tierSpec.tier)}
-                            className="rounded-xl bg-emerald-900/70 hover:bg-emerald-800 border border-emerald-500/50 py-2 px-2.5 text-[11px] font-bold text-emerald-200 transition cursor-pointer disabled:opacity-40 shrink-0"
-                          >
-                            {t('autoResolveBtn', lang)} ({autoOdds}%)
-                          </button>
-                        )}
+                        {clearedManually && onAutoResolveWave && (() => {
+                          const waveRewardClaimed = hasClaimedBulletHellWaveRewardThisYear(life);
+                          return (
+                            <button
+                              type="button"
+                              disabled={m.containmentCaptured || waveRewardClaimed}
+                              data-testid={`autoresolve-bullet-hell-tier-${tierSpec.tier}`}
+                              onClick={() => onAutoResolveWave(tierSpec.tier)}
+                              className={`rounded-xl border py-2 px-2.5 text-[11px] font-bold transition shrink-0 ${
+                                waveRewardClaimed
+                                  ? 'bg-zinc-800/80 border-zinc-600/60 text-zinc-400 cursor-not-allowed'
+                                  : 'bg-emerald-900/70 hover:bg-emerald-800 border-emerald-500/50 text-emerald-200 cursor-pointer disabled:opacity-40'
+                              }`}
+                            >
+                              {waveRewardClaimed
+                                ? t('completedThisYearBadge', lang)
+                                : `${t('autoResolveBtn', lang)} (${autoOdds}%)`}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
                   );

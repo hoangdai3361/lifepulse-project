@@ -18,6 +18,7 @@ import {
   getPlasmaBeamCycle,
   getShadowDodgeChance,
   getShadowPulseInterval,
+  hasClaimedBulletHellWaveRewardThisYear,
   rollClassPowerUpChoices,
   segmentCircleIntersects,
   type ClassCardRanks,
@@ -264,6 +265,12 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
     calamityOverdrive: baseScaling.calamityOverdrive && !isDestroyHumanity && !isGodBattle,
   };
 
+  const waveRewardUsedThisYear =
+    !isDestroyHumanity &&
+    !isCosmicBoss &&
+    request.reason !== 'city_assault' &&
+    hasClaimedBulletHellWaveRewardThisYear(life);
+
   const canAutoResolve =
     !isDestroyHumanity &&
     !isCosmicBoss &&
@@ -276,6 +283,20 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
   const retreatTriggerRef = useRef<(() => void) | null>(null);
   const selectCardRef = useRef<((id: ClassPowerUpCardId) => void) | null>(null);
   const [powerUpChoices, setPowerUpChoices] = useState<ClassPowerUpCardSpec[]>([]);
+
+  // Keep reactive render/copy props in a ref so language switches never reset the active fight canvas
+  const dynamicRenderRef = useRef({
+    lang,
+    bossName: spec.bossName,
+    accentHex: archSpec.accentHex,
+  });
+  useEffect(() => {
+    dynamicRenderRef.current = {
+      lang,
+      bossName: spec.bossName,
+      accentHex: archSpec.accentHex,
+    };
+  }, [lang, spec.bossName, archSpec.accentHex]);
 
   const configRef = useRef({
     tier,
@@ -899,7 +920,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
       } else if (cfg.isCosmicBoss) {
         bossName = cfg.archonName;
       } else if (bosses.length > 0) {
-        bossName = spec.bossName ?? { en: 'PROTOTYPE AEGIS DREADNOUGHT', vi: 'SIÊU CHIẾN HẠM AEGIS' };
+        bossName = dynamicRenderRef.current.bossName ?? { en: 'PROTOTYPE AEGIS DREADNOUGHT', vi: 'SIÊU CHIẾN HẠM AEGIS' };
       }
 
       setHud({
@@ -962,6 +983,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
       state.invuln = Math.max(state.invuln, 0.75);
       setPowerUpChoices([]);
       syncHud();
+      startLoop();
     };
 
     const triggerClassActiveAbility = () => {
@@ -1001,7 +1023,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
           damageEnemy(e, e.shootableMissile ? e.hp + 20 : dmg);
           spawnSparks(e.x, e.y, '#A855F7', 8, 140);
         }
-        addCallout(state.px, state.py - 24, lang === 'vi' ? 'VỰC THẲM SỤP ĐỔ!' : 'ABYSSAL RIFT!', '#C084FC');
+        addCallout(state.px, state.py - 24, dynamicRenderRef.current.lang === 'vi' ? 'VỰC THẲM SỤP ĐỔ!' : 'ABYSSAL RIFT!', '#C084FC');
       } else if (curArch === 'omega_plasma') {
         // Solar Core Eruption: vaporize enemy bullets + max thermal meltdown + instant beam refill
         state.pulses.push({
@@ -1024,7 +1046,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
           damageEnemy(e, e.shootableMissile ? e.hp + 20 : dmg, true);
           spawnSparks(e.x, e.y, '#F59E0B', 9, 150);
         }
-        addCallout(state.px, state.py - 24, lang === 'vi' ? 'BÙNG NỔ LÕI MẶT TRỜI!' : 'SOLAR ERUPTION!', '#FDBA74');
+        addCallout(state.px, state.py - 24, dynamicRenderRef.current.lang === 'vi' ? 'BÙNG NỔ LÕI MẶT TRỜI!' : 'SOLAR ERUPTION!', '#FDBA74');
       } else if (curArch === 'psionic') {
         // Telekinetic Reversal: reflect nearby enemy bullets right back into hostiles!
         state.pulses.push({
@@ -1057,7 +1079,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
         }
         state.eBullets = [];
         state.artillery = [];
-        addCallout(state.px, state.py - 24, lang === 'vi' ? 'ĐẢO NGƯỢC ĐẠN!' : 'BULLET REVERSAL!', '#E879F9');
+        addCallout(state.px, state.py - 24, dynamicRenderRef.current.lang === 'vi' ? 'ĐẢO NGƯỢC ĐẠN!' : 'BULLET REVERSAL!', '#E879F9');
       } else {
         // Soul Reaper: Reaper's Execution Domain — arena-wide spectral scythe sweep + HP siphon
         state.pulses.push({
@@ -1082,7 +1104,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
         }
         state.hp = Math.min(state.maxHp, state.hp + Math.min(28, healTotal));
         state.healFlash = 0.45;
-        addCallout(state.px, state.py - 24, lang === 'vi' ? 'LÃNH ĐỊA TRẢM HỒN!' : 'EXECUTION DOMAIN!', '#FB7185');
+        addCallout(state.px, state.py - 24, dynamicRenderRef.current.lang === 'vi' ? 'LÃNH ĐỊA TRẢM HỒN!' : 'EXECUTION DOMAIN!', '#FB7185');
       }
       syncHud();
     };
@@ -1090,6 +1112,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
     const triggerRetreat = () => {
       if (state.status !== 'playing' && state.status !== 'levelup') return;
       state.status = 'retreat';
+      stopLoop();
       setPowerUpChoices([]);
       syncHud();
     };
@@ -1175,7 +1198,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
             alpha: 0.9,
             color: cfg.isGodBattle ? '#FBBF24' : '#A855F7',
           });
-          addCallout(state.px, state.py - 18, lang === 'vi' ? 'NÉ ĐÒN!' : 'DODGED', '#C084FC');
+          addCallout(state.px, state.py - 18, dynamicRenderRef.current.lang === 'vi' ? 'NÉ ĐÒN!' : 'DODGED', '#C084FC');
           playGraze();
           // Shadow Decoy explosion on dodge
           const decoyRank = state.ranks.void_shadow_decoy ?? 0;
@@ -1206,7 +1229,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
         state.invuln = 0.65;
         playShockwave();
         spawnSparks(state.px, state.py, '#C084FC', 16, 150);
-        addCallout(state.px, state.py - 16, lang === 'vi' ? 'KHIÊN CHẶN!' : 'BLOCKED', '#E879F9');
+        addCallout(state.px, state.py - 16, dynamicRenderRef.current.lang === 'vi' ? 'KHIÊN CHẶN!' : 'BLOCKED', '#E879F9');
         return;
       }
 
@@ -1775,7 +1798,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
               candidate.mindControlled = true;
               candidate.thrallFireCd = 0.25;
               spawnSparks(candidate.x, candidate.y, '#C084FC', 10, 120);
-              addCallout(candidate.x, candidate.y - 14, lang === 'vi' ? 'KHỐNG CHẾ!' : 'SUBJUGATED!', '#E879F9');
+              addCallout(candidate.x, candidate.y - 14, dynamicRenderRef.current.lang === 'vi' ? 'KHỐNG CHẾ!' : 'SUBJUGATED!', '#E879F9');
             }
           }
         }
@@ -2415,14 +2438,14 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
         }
 
         // Outer Class Aura
-        ctx.fillStyle = cfg.isGodBattle ? '#FBBF24' : archSpec.accentHex;
+        ctx.fillStyle = cfg.isGodBattle ? '#FBBF24' : dynamicRenderRef.current.accentHex;
         ctx.globalAlpha = 0.28;
         ctx.beginPath();
         ctx.arc(0, 0, 14, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = 1;
-        ctx.fillStyle = cfg.isGodBattle ? '#FEF3C7' : archSpec.accentHex;
+        ctx.fillStyle = cfg.isGodBattle ? '#FEF3C7' : dynamicRenderRef.current.accentHex;
         ctx.beginPath();
         ctx.moveTo(0, -13);
         ctx.lineTo(10, 9);
@@ -2469,13 +2492,31 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
         syncHud();
       }
 
-      rafId = requestAnimationFrame(step);
+      if (state.status === 'playing') {
+        rafId = requestAnimationFrame(step);
+      } else {
+        rafId = 0;
+      }
     };
 
-    rafId = requestAnimationFrame(step);
+    function stopLoop() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    }
+
+    function startLoop() {
+      if (!rafId && state.status === 'playing') {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(step);
+      }
+    }
+
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      stopLoop();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       canvas.removeEventListener('pointerdown', onPointerDown);
@@ -2483,7 +2524,7 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
     };
-  }, [archSpec.accentHex, lang, spec.bossName]);
+  }, []);
 
   const headerTitle = isDestroyHumanity
     ? t('destroyHumanityBossTitle', lang)
@@ -2556,7 +2597,9 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
             {canAutoResolve && hud.status === 'playing' && (
               <button
                 type="button"
+                disabled={waveRewardUsedThisYear}
                 onClick={() => {
+                  if (waveRewardUsedThisYear) return;
                   const won = Math.random() < autoResolveOdds;
                   onFinish(won ? 'victory' : 'defeat', {
                     manualClear: false,
@@ -2564,9 +2607,15 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
                     grazes: hud.grazes,
                   });
                 }}
-                className="rounded-lg border border-emerald-500/60 bg-emerald-900/60 px-2 py-1 text-[10px] font-bold text-emerald-200 hover:bg-emerald-800"
+                className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
+                  waveRewardUsedThisYear
+                    ? 'border-zinc-700 bg-zinc-900 text-zinc-400 cursor-not-allowed'
+                    : 'border-emerald-500/60 bg-emerald-900/60 text-emerald-200 hover:bg-emerald-800'
+                }`}
               >
-                {t('autoResolveBtn', lang)} ({Math.round(autoResolveOdds * 100)}%)
+                {waveRewardUsedThisYear
+                  ? t('completedThisYearBadge', lang)
+                  : `${t('autoResolveBtn', lang)} (${Math.round(autoResolveOdds * 100)}%)`}
               </button>
             )}
             <button

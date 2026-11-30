@@ -321,6 +321,7 @@ import type {
   CorporateBankruptcySummary,
   CorporateDilemmaEvent,
   CorporateFiscalReport,
+  EventOutcomeFeedbackKind,
   FacilityKind,
   FloatingStatPill,
   GameEvent,
@@ -368,7 +369,7 @@ import {
   switchSaveSlot,
   updateSlotInSave,
 } from './utils/format';
-import { soundEngine } from './utils/sound';
+import { playDamageOuchSfx, playDisappointedSfx, soundEngine } from './utils/sound';
 import { DEFAULT_UI_THEME, resolveInitialUiTheme } from './utils/uiThemes';
 
 export default function App() {
@@ -427,6 +428,7 @@ export default function App() {
   const [tombstone, setTombstone] = useState<TombstoneRecord | null>(null);
   const [statPills, setStatPills] = useState<FloatingStatPill[]>([]);
   const [toastMsg, setToastMsg] = useState<LocalizedText | null>(null);
+  const [hurtFeedbackActive, setHurtFeedbackActive] = useState<boolean>(false);
   const [actionPopup, setActionPopup] = useState<ActionResultPopup | null>(null);
   const [showCommandPuzzle, setShowCommandPuzzle] = useState<boolean>(false);
   const [activeBulletHell, setActiveBulletHell] = useState<BulletHellRequest | null>(null);
@@ -491,18 +493,66 @@ export default function App() {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [life?.logs.length]);
 
+  const toastTimerRef = useRef<number | null>(null);
+  const hurtTimerRef = useRef<number | null>(null);
+  const deltaTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = deltaTimersRef.current;
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      if (hurtTimerRef.current !== null) {
+        window.clearTimeout(hurtTimerRef.current);
+        hurtTimerRef.current = null;
+      }
+      for (const id of timers) {
+        window.clearTimeout(id);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  const triggerOutcomeFeedback = (kind?: EventOutcomeFeedbackKind): boolean => {
+    if (kind === 'ouch') {
+      playDamageOuchSfx();
+      setHurtFeedbackActive(true);
+      if (hurtTimerRef.current !== null) {
+        window.clearTimeout(hurtTimerRef.current);
+      }
+      hurtTimerRef.current = window.setTimeout(() => {
+        hurtTimerRef.current = null;
+        setHurtFeedbackActive(false);
+      }, 650);
+      return true;
+    }
+    if (kind === 'disappointed') {
+      playDisappointedSfx();
+      return true;
+    }
+    return false;
+  };
+
   const showFloatingDeltas = (deltas: FloatingStatPill[]) => {
     if (deltas.length === 0) return;
     setStatPills((prev) => [...prev.slice(-6), ...deltas]);
-    setTimeout(() => {
+    const timerId = window.setTimeout(() => {
+      deltaTimersRef.current.delete(timerId);
       const ids = new Set(deltas.map((d) => d.id));
       setStatPills((prev) => prev.filter((p) => !ids.has(p.id)));
     }, 1700);
+    deltaTimersRef.current.add(timerId);
   };
 
   const flashToast = (text: LocalizedText) => {
     setToastMsg(text);
-    setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
       setToastMsg((cur) => (cur === text ? null : cur));
     }, 2400);
   };
@@ -570,9 +620,12 @@ export default function App() {
       defaultTitle?: LocalizedText;
     }
   ) => {
-    if (res.sound === 'positive') soundEngine.playPositive();
-    else if (res.sound === 'negative') soundEngine.playNegative();
-    else if (res.sound === 'click') soundEngine.playClick();
+    const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback);
+    if (!playedSpecialFeedback) {
+      if (res.sound === 'positive') soundEngine.playPositive();
+      else if (res.sound === 'negative') soundEngine.playNegative();
+      else if (res.sound === 'click') soundEngine.playClick();
+    }
 
     showFloatingDeltas(res.deltas);
     flashToast(res.message);
@@ -599,6 +652,95 @@ export default function App() {
         });
       }
     }
+  };
+
+  const applyFreshLifeAction = <T extends ActionResult>(
+    compute: (curLife: LifeState) => T | null,
+    popupOpts?: {
+      showPopup?: boolean | ((res: T) => boolean);
+      defaultIcon?: ActionIconName | ((res: T) => ActionIconName);
+      defaultTitle?: LocalizedText | ((res: T) => LocalizedText | undefined);
+    },
+    hooks?: {
+      extraSaveTransform?: (prev: typeof save, res: T) => typeof save;
+      afterApply?: (res: T) => void;
+    }
+  ) => {
+    let captured: T | null = null;
+    setSave((prev) => {
+      const curLife = prev.activeLife;
+      if (!curLife) return prev;
+      const res = compute(curLife);
+      if (!res) return prev;
+      captured = res;
+      if (!res.life.alive) {
+        const record = createTombstone(res.life);
+        const updated = updateSlotInSave(prev, prev.activeSlotIndex, res.life);
+        const nextRibbons = prev.unlockedRibbons.includes(record.ribbonId)
+          ? prev.unlockedRibbons
+          : [...prev.unlockedRibbons, record.ribbonId];
+        const withDeath: typeof save = {
+          ...updated,
+          graveyard: [record, ...prev.graveyard].slice(0, 30),
+          unlockedRibbons: nextRibbons,
+        };
+        return hooks?.extraSaveTransform ? hooks.extraSaveTransform(withDeath, res) : withDeath;
+      }
+      const updated = updateSlotInSave(prev, prev.activeSlotIndex, res.life);
+      return hooks?.extraSaveTransform ? hooks.extraSaveTransform(updated, res) : updated;
+    });
+    queueMicrotask(() => {
+      if (!captured) return;
+      const res = captured;
+      if (res.sound === 'positive') soundEngine.playPositive();
+      else if (res.sound === 'negative') soundEngine.playNegative();
+      else if (res.sound === 'click') soundEngine.playClick();
+
+      showFloatingDeltas(res.deltas);
+      flashToast(res.message);
+
+      if (!res.life.alive) {
+        soundEngine.playDeath();
+        setActionPopup(null);
+        setActiveDrawer(null);
+        setActiveEvent(null);
+        setShowCasino(false);
+        setActiveBulletHell(null);
+        setActiveMinigame(null);
+        setActiveStudyQuiz(null);
+        setActiveEduChallenge(null);
+        setTombstone(createTombstone(res.life));
+      } else {
+        const showOpt =
+          typeof popupOpts?.showPopup === 'function'
+            ? popupOpts.showPopup(res)
+            : popupOpts?.showPopup;
+        if (Boolean(showOpt || res.title)) {
+          const resolvedIcon =
+            typeof popupOpts?.defaultIcon === 'function'
+              ? popupOpts.defaultIcon(res)
+              : popupOpts?.defaultIcon;
+          const resolvedTitle =
+            typeof popupOpts?.defaultTitle === 'function'
+              ? popupOpts.defaultTitle(res)
+              : popupOpts?.defaultTitle;
+          setActionPopup({
+            id: makeId('pop'),
+            icon: res.icon ?? resolvedIcon ?? 'activities',
+            title:
+              res.title ??
+              resolvedTitle ?? {
+                en: 'Action Outcome',
+                vi: 'Kết quả Hành động',
+              },
+            narrative: res.message,
+            tone: res.tone,
+            deltas: res.deltas,
+          });
+        }
+      }
+      hooks?.afterApply?.(res);
+    });
   };
 
   const handleStartNewLife = (config: NewLifeConfig) => {
@@ -768,62 +910,59 @@ export default function App() {
     isAutoResolved = false
   ) => {
     setActiveMinigame(null);
-    if (!isAutoResolved) {
-      setSave((prev) =>
-        prev.completedMinigames.includes(payload.kind)
-          ? prev
-          : { ...prev, completedMinigames: [...prev.completedMinigames, payload.kind] }
-      );
-    }
-    if (!life) return;
+    const markCompleted = (prev: typeof save): typeof save =>
+      !isAutoResolved && !prev.completedMinigames.includes(payload.kind)
+        ? { ...prev, completedMinigames: [...prev.completedMinigames, payload.kind] }
+        : prev;
+
     switch (payload.kind) {
       case 'escape_grid':
         if (payload.mode === 'containment') {
-          if (payload.won) {
-            applyActionResult(attemptContainmentBreakout(life, () => 0.01), {
-              showPopup: true,
-              defaultIcon: 'containmentBreakout',
-            });
-          } else {
-            applyActionResult(attemptContainmentBreakout(life, () => 0.99), {
-              showPopup: true,
-              defaultIcon: 'containmentBreakout',
-            });
-          }
+          applyFreshLifeAction(
+            (curLife) => attemptContainmentBreakout(curLife, () => (payload.won ? 0.01 : 0.99)),
+            { showPopup: true, defaultIcon: 'containmentBreakout' },
+            { extraSaveTransform: (prev) => markCompleted(prev) }
+          );
         } else {
-          applyActionResult(resolvePrisonEscape(life, payload.won), {
-            showPopup: true,
-            defaultIcon: 'prisonEscape',
-          });
+          applyFreshLifeAction(
+            (curLife) => resolvePrisonEscape(curLife, payload.won),
+            { showPopup: true, defaultIcon: 'prisonEscape' },
+            { extraSaveTransform: (prev) => markCompleted(prev) }
+          );
         }
         return;
       case 'vault_hack':
-        applyActionResult(resolveVaultHackOutcome(life, payload.context, payload.won), {
-          showPopup: true,
-          defaultIcon: 'vaultHack',
-        });
+        applyFreshLifeAction(
+          (curLife) => resolveVaultHackOutcome(curLife, payload.context, payload.won),
+          { showPopup: true, defaultIcon: 'vaultHack' },
+          { extraSaveTransform: (prev) => markCompleted(prev) }
+        );
         return;
       case 'martial_timing':
-        applyActionResult(resolveMartialTimingOutcome(life, payload.won), {
-          showPopup: true,
-          defaultIcon: 'timingStrike',
-        });
+        applyFreshLifeAction(
+          (curLife) => resolveMartialTimingOutcome(curLife, payload.won),
+          { showPopup: true, defaultIcon: 'timingStrike' },
+          { extraSaveTransform: (prev) => markCompleted(prev) }
+        );
         return;
       case 'ticker_rush':
-        applyActionResult(
-          resolveTickerRushOutcome(
-            life,
-            payload.context === 'ipo' ? 'ceo_ipo' : 'investment_trade',
-            payload.profitUsd
-          ),
-          { showPopup: true, defaultIcon: 'tickerRush' }
+        applyFreshLifeAction(
+          (curLife) =>
+            resolveTickerRushOutcome(
+              curLife,
+              payload.context === 'ipo' ? 'ceo_ipo' : 'investment_trade',
+              payload.profitUsd
+            ),
+          { showPopup: true, defaultIcon: 'tickerRush' },
+          { extraSaveTransform: (prev) => markCompleted(prev) }
         );
         return;
       case 'courtroom_spotter':
-        applyActionResult(applyContradictionResultToTrial(life, payload.won), {
-          showPopup: true,
-          defaultIcon: 'courtroom',
-        });
+        applyFreshLifeAction(
+          (curLife) => applyContradictionResultToTrial(curLife, payload.won),
+          { showPopup: true, defaultIcon: 'courtroom' },
+          { extraSaveTransform: (prev) => markCompleted(prev) }
+        );
         return;
       case 'diplomacy_tug': {
         const ctx =
@@ -832,20 +971,29 @@ export default function App() {
             : payload.context === 'hostile_takeover'
             ? 'ceo_acquisition'
             : 'peace_treaty';
-        applyActionResult(resolveDiplomacyTugOutcome(life, ctx, payload.won), {
-          showPopup: true,
-          defaultIcon: 'diplomacyTug',
-        });
+        applyFreshLifeAction(
+          (curLife) => resolveDiplomacyTugOutcome(curLife, ctx, payload.won),
+          { showPopup: true, defaultIcon: 'diplomacyTug' },
+          { extraSaveTransform: (prev) => markCompleted(prev) }
+        );
         return;
       }
     }
   };
 
   const handleAutoResolveMinigame = () => {
-    if (!activeMinigame || !life) return;
-    if (!isAutoResolveAllowedForMinigame(activeMinigame.kind)) return;
-    const outcome = autoResolveMinigame(activeMinigame, life);
-    handleMinigameComplete(outcome, true);
+    const req = activeMinigame;
+    if (!req || !isAutoResolveAllowedForMinigame(req.kind)) return;
+    let outcome: MinigameCompletionPayload | null = null;
+    setSave((prev) => {
+      if (prev.activeLife) {
+        outcome = autoResolveMinigame(req, prev.activeLife);
+      }
+      return prev;
+    });
+    queueMicrotask(() => {
+      if (outcome) handleMinigameComplete(outcome, true);
+    });
   };
 
   const handleEventChoice = (choiceId: string) => {
@@ -854,16 +1002,22 @@ export default function App() {
       const res = resolveMultiStageChoice(life, activeMultiStageEvent, choiceId);
       if (res.deltas.length > 0) showFloatingDeltas(res.deltas);
       if (res.died) {
+        if (res.outcomeFeedback === 'ouch') {
+          triggerOutcomeFeedback('ouch');
+        }
         setActiveMultiStageEvent(null);
         handleLifeDeath(res.life);
         return;
       }
-      if (res.tone === 'positive' || res.tone === 'milestone') {
-        soundEngine.playPositive();
-      } else if (res.tone === 'negative' || res.tone === 'crime') {
-        soundEngine.playNegative();
-      } else {
-        soundEngine.playClick();
+      const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback);
+      if (!playedSpecialFeedback) {
+        if (res.tone === 'positive' || res.tone === 'milestone') {
+          soundEngine.playPositive();
+        } else if (res.tone === 'negative' || res.tone === 'crime') {
+          soundEngine.playNegative();
+        } else {
+          soundEngine.playClick();
+        }
       }
       setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
       if (res.completed) {
@@ -1312,9 +1466,20 @@ export default function App() {
       data-god-mode={isGodMode ? 'true' : 'false'}
       data-ui-theme={activeTheme}
     >
+      {/* Full-viewport Crimson Damage Pulse Overlay */}
+      {hurtFeedbackActive && (
+        <div
+          data-testid="hurt-red-pulse-overlay"
+          className="pointer-events-none fixed inset-0 z-[70] animate-hurt-red-pulse bg-red-600/35 ring-inset ring-8 ring-red-500/70"
+          aria-hidden="true"
+        />
+      )}
+
       {/* Centered Mobile-App Shell (480px max on desktop, full height on mobile) */}
       <div
         className={`relative w-full max-w-[480px] h-[100dvh] sm:h-[min(860px,94dvh)] sm:rounded-[32px] sm:shadow-2xl flex flex-col overflow-hidden transition-colors duration-300 ${
+          hurtFeedbackActive ? 'animate-hurt-shake' : ''
+        } ${
           isGodMode
             ? 'bg-[#09090f] sm:border sm:border-amber-400/75 sm:shadow-[0_0_50px_rgba(251,191,36,0.22)] text-indigo-50'
             : isMutantMode
@@ -1400,13 +1565,13 @@ export default function App() {
               : isMutantMode
               ? 'border-b px-2.5 sm:px-3.5 py-2 bg-gradient-to-b from-zinc-950 via-purple-950/50 to-zinc-950 border-purple-800/70'
               : isEditorial
-              ? 'mx-2 sm:mx-2.5 mt-2 sm:mt-2.5 rounded-2xl border border-stone-200/90 bg-white px-2.5 sm:px-3 py-2 shadow-xs'
+              ? 'border-b border-stone-200/90 bg-white px-2.5 sm:px-3 py-2'
               : isMidnight
               ? 'border-b border-slate-800/90 bg-[#101828] px-2.5 sm:px-3 py-2'
               : isBento
-              ? 'mx-2 sm:mx-2.5 mt-2 sm:mt-2.5 rounded-2xl border-2 border-slate-300/90 bg-white px-2.5 sm:px-3 py-2 shadow-xs'
+              ? 'border-b border-slate-300/90 bg-white px-2.5 sm:px-3 py-2'
               : isPink
-              ? 'mx-2 sm:mx-2.5 mt-2 sm:mt-2.5 rounded-2xl border-2 border-pink-200/90 bg-white px-2.5 sm:px-3 py-2 shadow-xs'
+              ? 'border-b border-pink-200/90 bg-white px-2.5 sm:px-3 py-2'
               : isBitlife
               ? 'border-b border-slate-300 bg-[#E5ECF4] px-2.5 sm:px-3 py-2'
               : 'border-b px-2.5 sm:px-3.5 py-2 bg-white border-slate-200'
@@ -2408,18 +2573,18 @@ export default function App() {
             isGodMode
               ? 'border-t px-2 pt-2.5 pb-2 bg-[#09090f] border-amber-400/45'
               : isMutantMode
-              ? 'border-t px-2 pt-2.5 pb-2 bg-zinc-950 border-purple-800/70'
+              ? 'border-t px-2 pt-3 pb-2 bg-zinc-950 border-purple-800/70'
               : isEditorial
-              ? 'px-2.5 pt-1 pb-2.5 bg-[#FAF9F6]'
+              ? 'px-2.5 pt-2.5 pb-2.5 bg-[#FAF9F6]'
               : isMidnight
-              ? 'border-t border-slate-800/90 bg-[#0C1220] px-2.5 pt-2 pb-2.5'
+              ? 'border-t border-slate-800/90 bg-[#0C1220] px-2.5 pt-2 pb-3.5'
               : isBento
-              ? 'bg-[#E8EFF6]'
+              ? 'pt-2 bg-[#E8EFF6]'
               : isPink
-              ? 'bg-[#FFF7FA]'
+              ? 'pt-2 bg-[#FFF7FA]'
               : isBitlife
-              ? 'bg-white'
-              : 'border-t px-2 pt-2.5 pb-2 bg-white border-slate-200'
+              ? 'pt-2 bg-white'
+              : 'border-t px-2 pt-3 pb-2 bg-white border-slate-200'
           }`}
         >
           {isGodMode && life?.godhood ? (
@@ -2498,7 +2663,7 @@ export default function App() {
             <>
               {/* In Midnight Dark, 2x2 stat grid sits cleanly above the floating capsule dock */}
               {life && isMidnight && (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mb-2.5 px-1">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 mb-3.5 px-1">
                   <StatBar
                     label={t('statHappiness', lang)}
                     value={life.stats.happiness}
@@ -2541,18 +2706,18 @@ export default function App() {
 
               {/* Center Hero + Age Row + 6 Custom Action Logo Buttons */}
               <div
-                className={`flex items-center justify-between gap-0.5 ${
+                className={`relative flex items-center justify-between gap-0.5 ${
                   isEditorial
-                    ? 'rounded-2xl border border-stone-200/90 bg-white px-1.5 py-2 shadow-sm mb-2.5'
+                    ? 'rounded-2xl border border-stone-200/90 bg-white px-1.5 py-1.5 shadow-sm mb-3.5'
                     : isMidnight
-                    ? 'rounded-2xl border border-slate-700/70 bg-[#131C2E] px-1.5 py-2 shadow-lg'
+                    ? 'rounded-2xl border border-slate-700/70 bg-[#131C2E] px-1.5 py-1.5 shadow-lg'
                     : isBento
-                    ? 'bg-[#284552] border-t border-[#1A2F38] px-1.5 py-2'
+                    ? 'bg-[#284552] border-t border-[#1A2F38] px-1.5 py-1.5'
                     : isPink
-                    ? 'bg-[#831843] border-t border-[#500724] px-1.5 py-2'
+                    ? 'bg-[#831843] border-t border-[#500724] px-1.5 py-1.5'
                     : isBitlife
-                    ? 'bg-[#265878] border-t border-[#1B425B] px-1.5 py-2'
-                    : 'mb-2.5'
+                    ? 'bg-[#265878] border-t border-[#1B425B] px-1.5 py-1.5'
+                    : 'mb-3.5 py-1'
                 }`}
               >
                 <DockButton
@@ -2593,24 +2758,25 @@ export default function App() {
                   }}
                 />
 
-                {/* CENTER HERO + AGE BUTTON */}
+                {/* CENTER HERO + AGE BUTTON (vertically centered in the bar, slightly bigger than the bar across all UIs) */}
                 <button
                   type="button"
                   disabled={!life || !life.alive}
                   onClick={handleAgeUp}
                   aria-label={t('actionAgeUp', lang)}
-                  className={`relative flex flex-col items-center justify-center text-white active:scale-95 transition-all disabled:opacity-45 shrink-0 ${
+                  data-testid="age-up-btn"
+                  className={`relative z-10 -my-2.5 mx-0.5 flex flex-col items-center justify-center text-white active:scale-95 transition-all disabled:opacity-45 shrink-0 ${
                     isMutantMode
-                      ? '-mt-6 w-[70px] h-[70px] rounded-full shadow-lg ring-4 bg-gradient-to-br from-purple-700 via-fuchsia-600 to-rose-600 shadow-rose-600/45 ring-zinc-950 hover:brightness-110'
+                      ? 'w-[70px] h-[70px] rounded-full shadow-lg ring-4 bg-gradient-to-br from-purple-700 via-fuchsia-600 to-rose-600 shadow-rose-600/45 ring-zinc-950 hover:brightness-110'
                       : isBento
-                      ? '-mt-6 w-[66px] h-[66px] rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-4 border-emerald-800 shadow-lg ring-2 ring-white/80 hover:brightness-105'
+                      ? 'w-[70px] h-[70px] rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 border-b-4 border-emerald-800 shadow-lg ring-2 ring-white/85 hover:brightness-105'
                       : isPink
-                      ? '-mt-6 w-[68px] h-[68px] rounded-full bg-gradient-to-b from-pink-400 to-rose-500 border-b-4 border-rose-700 shadow-lg ring-3 ring-[#FFF7FA] hover:brightness-105'
+                      ? 'w-[70px] h-[70px] rounded-full bg-gradient-to-b from-pink-400 to-rose-500 border-b-4 border-rose-700 shadow-lg ring-3 ring-[#FFF7FA] hover:brightness-105'
                       : isBitlife
-                      ? '-mt-7 w-[74px] h-[74px] rounded-full bg-[#28B446] hover:bg-[#229E3C] ring-4 ring-white shadow-lg'
+                      ? 'w-[72px] h-[72px] rounded-full bg-[#28B446] hover:bg-[#229E3C] ring-4 ring-white shadow-lg'
                       : isMidnight
-                      ? '-mt-6 w-[68px] h-[68px] rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 ring-4 ring-[#0C1220] shadow-lg shadow-emerald-500/30 hover:brightness-110'
-                      : '-mt-6 w-[70px] h-[70px] rounded-full bg-emerald-600 shadow-lg shadow-emerald-600/35 ring-4 ring-white hover:bg-emerald-500'
+                      ? 'w-[70px] h-[70px] rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 ring-4 ring-[#0C1220] shadow-lg shadow-emerald-500/30 hover:brightness-110'
+                      : 'w-[70px] h-[70px] rounded-full bg-emerald-600 shadow-lg shadow-emerald-600/35 ring-4 ring-white hover:bg-emerald-500'
                   }`}
                 >
                   <ActionLogo name="ageUp" size={isBitlife ? 38 : 36} />
@@ -2659,11 +2825,11 @@ export default function App() {
                 <div
                   className={
                     isBento
-                      ? 'mx-2.5 my-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 space-y-1.5 shadow-2xs'
+                      ? 'mx-2.5 mt-3 mb-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 space-y-1.5 shadow-2xs'
                       : isPink
-                      ? 'mx-2.5 my-2 rounded-2xl border border-pink-200 bg-white px-3 py-2 space-y-1.5 shadow-2xs'
+                      ? 'mx-2.5 mt-3 mb-2 rounded-2xl border border-pink-200 bg-white px-3 py-2 space-y-1.5 shadow-2xs'
                       : isBitlife
-                      ? 'bg-white border-t border-slate-200 px-3 py-2 space-y-1.5'
+                      ? 'bg-white border-t border-slate-200 px-3 pt-3 pb-2 space-y-1.5'
                       : isEditorial
                       ? 'px-1.5 space-y-1.5'
                       : `grid gap-2 pt-2 border-t ${
@@ -2865,6 +3031,7 @@ export default function App() {
           lang={lang}
           currency={currency}
           onChoose={handleEventChoice}
+          isShaking={hurtFeedbackActive}
         />
       )}
 
@@ -3391,24 +3558,32 @@ export default function App() {
             setActiveBulletHell(createBulletHellRequest(tier, 'wave'));
           }}
           onMutantAutoResolveWave={(tier: BulletHellTierNumber) => {
-            const odds = computeBulletHellAutoResolveChance(life.mutant?.power ?? 0, tier);
-            const won = Math.random() < odds;
-            const res = resolveBulletHellOutcome(life, tier, won ? 'victory' : 'defeat', {
-              manualClear: false,
-            });
-            applyActionResult(res, {
-              showPopup: !res.launchContainmentEscape,
-              defaultIcon: res.icon ?? 'bulletHell',
-              defaultTitle: res.title,
-            });
-            if (res.launchContainmentEscape && res.life.alive) {
-              setActiveDrawer(null);
-              setActiveMinigame({
-                kind: 'escape_grid',
-                mode: 'containment',
-                securityTier: 'containment',
-              });
-            }
+            applyFreshLifeAction(
+              (curLife) => {
+                const odds = computeBulletHellAutoResolveChance(curLife.mutant?.power ?? 0, tier);
+                const won = Math.random() < odds;
+                return resolveBulletHellOutcome(curLife, tier, won ? 'victory' : 'defeat', {
+                  manualClear: false,
+                });
+              },
+              {
+                showPopup: (res) => !res.launchContainmentEscape,
+                defaultIcon: (res) => res.icon ?? 'bulletHell',
+                defaultTitle: (res) => res.title,
+              },
+              {
+                afterApply: (res) => {
+                  if (res.launchContainmentEscape && res.life.alive) {
+                    setActiveDrawer(null);
+                    setActiveMinigame({
+                      kind: 'escape_grid',
+                      mode: 'containment',
+                      securityTier: 'containment',
+                    });
+                  }
+                },
+              }
+            );
           }}
           onMutantSideGig={(gigId) =>
             applyActionResult(performMutantSideGig(life, gigId), { showPopup: true })
@@ -4029,8 +4204,10 @@ export default function App() {
           currency={currency}
           campBoost={preTournamentCampBoost}
           onCompleteRun={(tier, won, roundsCleared) => {
-            const res = resolveMartialTournamentRun(life, tier, won, roundsCleared);
             setSave((prev) => {
+              const curLife = prev.activeLife;
+              if (!curLife) return prev;
+              const res = resolveMartialTournamentRun(curLife, tier, won, roundsCleared);
               const updated = updateSlotInSave(prev, prev.activeSlotIndex, res.life);
               if (
                 res.wonGlobalChampionship &&
@@ -4067,27 +4244,37 @@ export default function App() {
           currency={currency}
           onParticipate={() => {
             const chosenTier = effectiveMartialInviteTier;
-            const res = trainAndAcceptTournamentInvitation(life, chosenTier);
+            let boost: PreTournamentCampBoost | null = null;
+            setSave((prev) => {
+              const curLife = prev.activeLife;
+              if (!curLife) return prev;
+              const res = trainAndAcceptTournamentInvitation(curLife, chosenTier);
+              boost = {
+                hpGain: res.hpGain,
+                atkGain: res.atkGain,
+                promotedBelts: res.promotedBelts,
+              };
+              return updateSlotInSave(prev, prev.activeSlotIndex, res.life);
+            });
             soundEngine.playPositive();
             setPendingMartialInviteTier(null);
-            setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
-            setPreTournamentCampBoost({
-              hpGain: res.hpGain,
-              atkGain: res.atkGain,
-              promotedBelts: res.promotedBelts,
+            queueMicrotask(() => {
+              if (boost) setPreTournamentCampBoost(boost);
+              setActiveMartialTournamentTier(chosenTier);
             });
-            setActiveMartialTournamentTier(chosenTier);
           }}
           onDecline={() => {
-            const res = declineTournamentInvitation(life);
             setPendingMartialInviteTier(null);
-            applyActionResult(
-              {
-                life: res.life,
-                deltas: [],
-                message: res.message,
-                tone: res.tone,
-                sound: res.sound,
+            applyFreshLifeAction(
+              (curLife) => {
+                const res = declineTournamentInvitation(curLife);
+                return {
+                  life: res.life,
+                  deltas: [],
+                  message: res.message,
+                  tone: res.tone,
+                  sound: res.sound,
+                };
               },
               {
                 showPopup: true,
@@ -4133,7 +4320,7 @@ export default function App() {
           onClose={() => setShowCommandPuzzle(false)}
           onComplete={(passed) => {
             setShowCommandPuzzle(false);
-            applyActionResult(completeCommandPuzzle(life, passed), {
+            applyFreshLifeAction((curLife) => completeCommandPuzzle(curLife, passed), {
               showPopup: true,
               defaultIcon: 'commandPuzzle',
             });
@@ -4144,9 +4331,9 @@ export default function App() {
       {activeOverlay === 'apotheosis' && life && life.mutant?.pendingApotheosis && (
         <ApotheosisModal
           lang={lang}
-          onLeaveInAshes={() => applyActionResult(concludeAsWorldEnder(life))}
+          onLeaveInAshes={() => applyFreshLifeAction((curLife) => concludeAsWorldEnder(curLife))}
           onAscendToGodhood={() =>
-            applyActionResult(ascendToGodhood(life), {
+            applyFreshLifeAction((curLife) => ascendToGodhood(curLife), {
               showPopup: true,
               defaultIcon: 'apotheosis',
             })
@@ -4160,7 +4347,7 @@ export default function App() {
           initialArchetype={life.mutant.archetype}
           lang={lang}
           onAwaken={(archetype) =>
-            applyActionResult(completeMutantAwakening(life, archetype), {
+            applyFreshLifeAction((curLife) => completeMutantAwakening(curLife, archetype), {
               showPopup: true,
               defaultIcon: 'mutantAwakening',
             })
@@ -4174,24 +4361,33 @@ export default function App() {
           lang={lang}
           onCompleteSoulHarvest={(accuracyPct, perfectHits) => {
             setActiveMutantMinigame(null);
-            applyActionResult(resolveSoulSiphonMinigame(life, accuracyPct, perfectHits), {
-              showPopup: true,
-              defaultIcon: 'soulHarvestGame',
-            });
+            applyFreshLifeAction(
+              (curLife) => resolveSoulSiphonMinigame(curLife, accuracyPct, perfectHits),
+              {
+                showPopup: true,
+                defaultIcon: 'soulHarvestGame',
+              }
+            );
           }}
           onCompleteSanityStabilize={(syncScorePct) => {
             setActiveMutantMinigame(null);
-            applyActionResult(resolveGeneticStabilizeMinigame(life, syncScorePct), {
-              showPopup: true,
-              defaultIcon: 'sanityStabilize',
-            });
+            applyFreshLifeAction(
+              (curLife) => resolveGeneticStabilizeMinigame(curLife, syncScorePct),
+              {
+                showPopup: true,
+                defaultIcon: 'sanityStabilize',
+              }
+            );
           }}
           onCompleteMindInfiltration={(won, tracePct) => {
             setActiveMutantMinigame(null);
-            applyActionResult(resolveMindInfiltrationMinigame(life, won, tracePct), {
-              showPopup: true,
-              defaultIcon: 'mindInfiltration',
-            });
+            applyFreshLifeAction(
+              (curLife) => resolveMindInfiltrationMinigame(curLife, won, tracePct),
+              {
+                showPopup: true,
+                defaultIcon: 'mindInfiltration',
+              }
+            );
           }}
           onClose={() => setActiveMutantMinigame(null)}
         />
@@ -4207,8 +4403,8 @@ export default function App() {
           onConfirm={(weddingTierId: WeddingTierId, withPrenup: boolean) => {
             const partner = weddingPartner;
             setWeddingPartner(null);
-            applyActionResult(
-              completeWeddingAndPrenup(life, partner.id, weddingTierId, withPrenup),
+            applyFreshLifeAction(
+              (curLife) => completeWeddingAndPrenup(curLife, partner.id, weddingTierId, withPrenup),
               { showPopup: true, defaultIcon: 'weddingTier' }
             );
           }}
@@ -4226,37 +4422,42 @@ export default function App() {
             const req = activeBulletHell;
             setActiveBulletHell(null);
             if (req.reason === 'destroy_humanity') {
-              const res = resolveDestroyHumanityBattle(life, outcome);
-              applyActionResult(res, {
+              applyFreshLifeAction((curLife) => resolveDestroyHumanityBattle(curLife, outcome), {
                 showPopup: outcome !== 'victory',
                 defaultIcon: 'destroyHumanityBoss',
               });
               return;
             }
             if (req.reason === 'outer_void_leviathan' || req.reason === 'rebellious_archon') {
-              const res = resolveCosmicBattleOutcome(life, req, outcome);
-              applyActionResult(res, {
+              applyFreshLifeAction((curLife) => resolveCosmicBattleOutcome(curLife, req, outcome), {
                 showPopup: true,
                 defaultIcon: 'cosmicLeviathan',
               });
               return;
             }
-            const res = resolveBulletHellOutcome(life, req.tier, outcome, {
-              ...meta,
-              request: req,
-            });
-            applyActionResult(res, {
-              showPopup: !res.launchContainmentEscape,
-              defaultIcon: res.icon ?? 'bulletHell',
-              defaultTitle: res.title,
-            });
-            if (res.launchContainmentEscape && res.life.alive) {
-              setActiveMinigame({
-                kind: 'escape_grid',
-                mode: 'containment',
-                securityTier: 'containment',
-              });
-            }
+            applyFreshLifeAction(
+              (curLife) =>
+                resolveBulletHellOutcome(curLife, req.tier, outcome, {
+                  ...meta,
+                  request: req,
+                }),
+              {
+                showPopup: (res) => !res.launchContainmentEscape,
+                defaultIcon: (res) => res.icon ?? 'bulletHell',
+                defaultTitle: (res) => res.title,
+              },
+              {
+                afterApply: (res) => {
+                  if (res.launchContainmentEscape && res.life.alive) {
+                    setActiveMinigame({
+                      kind: 'escape_grid',
+                      mode: 'containment',
+                      securityTier: 'containment',
+                    });
+                  }
+                },
+              }
+            );
           }}
         />
       )}
@@ -4277,7 +4478,7 @@ export default function App() {
           lang={lang}
           onSubmit={(input) => {
             setExamCountry(null);
-            applyActionResult(submitEntranceExam(life, input), {
+            applyFreshLifeAction((curLife) => submitEntranceExam(curLife, input), {
               showPopup: true,
               defaultIcon: 'entranceExam',
             });
@@ -4315,9 +4516,13 @@ export default function App() {
             setExamCountry(examCode);
           }}
           onTakeExamLater={() => {
-            const res = postponeAge18Exam(life);
             soundEngine.playClick();
-            setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
+            setSave((prev) => {
+              const curLife = prev.activeLife;
+              if (!curLife) return prev;
+              const res = postponeAge18Exam(curLife);
+              return updateSlotInSave(prev, prev.activeSlotIndex, res.life);
+            });
             setAge18Stage('move_out_prompt');
           }}
           onOpenRentPicker={() => {
@@ -4336,9 +4541,8 @@ export default function App() {
             setAge18Stage(age18RentReturnStage);
           }}
           onRentApartment={(tierId) => {
-            const res = rentHousingTier(life, tierId);
             setAge18Stage(null);
-            applyActionResult(res, {
+            applyFreshLifeAction((curLife) => rentHousingTier(curLife, tierId), {
               showPopup: true,
               defaultIcon: 'rentApartment',
             });
@@ -4350,27 +4554,29 @@ export default function App() {
             setActiveDrawer('assets');
           }}
           onChooseHomeless={() => {
-            const res = chooseAge18Homeless(life);
             setAge18Stage(null);
-            applyActionResult(res, {
+            applyFreshLifeAction((curLife) => chooseAge18Homeless(curLife), {
               showPopup: true,
               defaultIcon: 'homeless',
             });
           }}
           onBegParents={() => {
-            const res = begParentsToStay(life);
-            if (res.approved) {
-              setAge18Stage(null);
-              applyActionResult(res, {
-                showPopup: true,
+            applyFreshLifeAction(
+              (curLife) => begParentsToStay(curLife),
+              {
+                showPopup: (res) => res.approved,
                 defaultIcon: 'relationships',
-              });
-            } else {
-              soundEngine.playNegative();
-              showFloatingDeltas(res.deltas);
-              setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
-              setAge18Stage('beg_rejected');
-            }
+              },
+              {
+                afterApply: (res) => {
+                  if (res.approved) {
+                    setAge18Stage(null);
+                  } else {
+                    setAge18Stage('beg_rejected');
+                  }
+                },
+              }
+            );
           }}
           onStayOwnedHome={() => {
             soundEngine.playPositive();
@@ -4415,10 +4621,13 @@ export default function App() {
           onSelectChoice={(choiceId) => {
             const dilemma = activeCorporateDilemma;
             setActiveCorporateDilemma(null);
-            applyActionResult(ceoResolveCorporateDilemma(life, dilemma, choiceId), {
-              showPopup: true,
-              defaultIcon: dilemma.icon,
-            });
+            applyFreshLifeAction(
+              (curLife) => ceoResolveCorporateDilemma(curLife, dilemma, choiceId),
+              {
+                showPopup: true,
+                defaultIcon: dilemma.icon,
+              }
+            );
           }}
         />
       )}
@@ -4444,7 +4653,7 @@ export default function App() {
           onAccept={() => {
             const offer = pendingScoutOffer;
             setPendingScoutOffer(null);
-            applyActionResult(acceptScoutOffer(life, offer, true), {
+            applyFreshLifeAction((curLife) => acceptScoutOffer(curLife, offer, true), {
               showPopup: true,
               defaultIcon: 'scoutDraft',
             });
@@ -4452,7 +4661,7 @@ export default function App() {
           onDecline={() => {
             const offer = pendingScoutOffer;
             setPendingScoutOffer(null);
-            applyActionResult(acceptScoutOffer(life, offer, false), {
+            applyFreshLifeAction((curLife) => acceptScoutOffer(curLife, offer, false), {
               showPopup: false,
               defaultIcon: 'scoutDraft',
             });
@@ -4467,14 +4676,15 @@ export default function App() {
           onComplete={(won, playerScore, opponentScore) => {
             const req = pendingSportMinigame;
             setPendingSportMinigame(null);
-            applyActionResult(
-              resolveSportMinigameResult(life, {
-                sportId: req.sportId,
-                won,
-                playerScore,
-                opponentScore,
-                isChampionship: req.isChampionship,
-              }),
+            applyFreshLifeAction(
+              (curLife) =>
+                resolveSportMinigameResult(curLife, {
+                  sportId: req.sportId,
+                  won,
+                  playerScore,
+                  opponentScore,
+                  isChampionship: req.isChampionship,
+                }),
               { showPopup: true, defaultIcon: 'championshipCup' }
             );
           }}
@@ -4489,14 +4699,15 @@ export default function App() {
           onResolve={(lastSelectedIndex, batchScore) => {
             const quiz = activeStudyQuiz;
             setActiveStudyQuiz(null);
-            applyActionResult(
-              resolveStudyQuizAction(
-                life,
-                quiz.intensity,
-                quiz.questions[quiz.questions.length - 1],
-                lastSelectedIndex,
-                batchScore
-              ),
+            applyFreshLifeAction(
+              (curLife) =>
+                resolveStudyQuizAction(
+                  curLife,
+                  quiz.intensity,
+                  quiz.questions[quiz.questions.length - 1],
+                  lastSelectedIndex,
+                  batchScore
+                ),
               { showPopup: true, defaultIcon: 'studyQuiz' }
             );
           }}
@@ -4511,38 +4722,50 @@ export default function App() {
           currency={currency}
           onSubmitHsExam={(answers) => {
             setActiveEduChallenge(null);
-            applyActionResult(submitHighSchoolPlacementExamAction(life, answers), {
-              showPopup: true,
-              defaultIcon: 'highSchoolExam',
-            });
+            applyFreshLifeAction(
+              (curLife) => submitHighSchoolPlacementExamAction(curLife, answers),
+              {
+                showPopup: true,
+                defaultIcon: 'highSchoolExam',
+              }
+            );
           }}
           onSubmitOlympiad={(disciplineId, selectedIndex) => {
             setActiveEduChallenge(null);
-            applyActionResult(submitOlympiadAnswerAction(life, disciplineId, selectedIndex), {
-              showPopup: true,
-              defaultIcon: 'olympiad',
-            });
+            applyFreshLifeAction(
+              (curLife) => submitOlympiadAnswerAction(curLife, disciplineId, selectedIndex),
+              {
+                showPopup: true,
+                defaultIcon: 'olympiad',
+              }
+            );
           }}
           onSubmitPhdDefense={(answers) => {
             setActiveEduChallenge(null);
-            applyActionResult(submitPhdDefenseAction(life, answers), {
+            applyFreshLifeAction((curLife) => submitPhdDefenseAction(curLife, answers), {
               showPopup: true,
               defaultIcon: 'phdDefense',
             });
           }}
           onSubmitLanguageCert={(certId, answers) => {
             setActiveEduChallenge(null);
-            applyActionResult(submitLanguageCertExamAction(life, certId, answers), {
-              showPopup: true,
-              defaultIcon: 'languageCert',
-            });
+            applyFreshLifeAction(
+              (curLife) => submitLanguageCertExamAction(curLife, certId, answers),
+              {
+                showPopup: true,
+                defaultIcon: 'languageCert',
+              }
+            );
           }}
           onSubmitLicense={(licenseId, answers) => {
             setActiveEduChallenge(null);
-            applyActionResult(submitProfessionalLicenseExamAction(life, licenseId, answers), {
-              showPopup: true,
-              defaultIcon: 'licenseCert',
-            });
+            applyFreshLifeAction(
+              (curLife) => submitProfessionalLicenseExamAction(curLife, licenseId, answers),
+              {
+                showPopup: true,
+                defaultIcon: 'licenseCert',
+              }
+            );
           }}
           onClose={() => setActiveEduChallenge(null)}
         />
@@ -4883,7 +5106,7 @@ const DockButton: React.FC<{
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`flex flex-col items-center justify-center min-w-[44px] min-h-[52px] flex-1 rounded-xl active:scale-95 transition-all disabled:opacity-40 ${
+      className={`flex flex-col items-center justify-center min-w-0 min-h-[48px] flex-1 rounded-xl active:scale-95 transition-all disabled:opacity-40 ${
         isLightOnDarkBar
           ? 'hover:bg-white/10'
           : uiTheme === 'midnight'

@@ -1459,6 +1459,7 @@ export const UI_DICT = {
     vi: 'Lực lượng liên quân lập tức triển khai phản công sau khi thành phố bị phá hủy.',
   },
   bulletHellClearedBadge: { en: 'Cleared', vi: 'Đã vượt qua' },
+  completedThisYearBadge: { en: 'Completed this year', vi: 'Đã hoàn thành trong năm nay' },
   bulletHellCityAssaultSubtitle: {
     en: 'Breach city air & armored defenses to obliterate this metropolis.',
     vi: 'Đột phá lưới phòng không và thiết giáp thành phố để chiếm lĩnh đô thị này.',
@@ -2666,6 +2667,129 @@ export const UI_DICT = {
   bitlifeMenuCloseLabel: {
     en: 'Close Menu',
     vi: 'Đóng Menu',
+  },
+  // Admin-Locked Character Creator Mode
+  adminUnlockBtn: {
+    en: 'Unlock Free Selection',
+    vi: 'Mở khóa Tùy chọn Tự do',
+  },
+  adminModeTitle: {
+    en: 'Admin Mode Active',
+    vi: 'Đã mở khóa Quản trị viên',
+  },
+  adminModeSubtitle: {
+    en: 'All classes, origins, family dynamics, stats, and sandbox modes are unlocked.',
+    vi: 'Đã mở khóa toàn bộ gia cảnh, xuất thân, hoàn cảnh gia đình, chỉ số và chế độ đặc biệt.',
+  },
+  adminPasscodePrompt: {
+    en: 'Enter Admin Code',
+    vi: 'Nhập mã Quản trị viên',
+  },
+  adminPasscodePlaceholder: {
+    en: 'Enter code...',
+    vi: 'Nhập mã...',
+  },
+  adminPasscodeUnlockBtn: {
+    en: 'Unlock',
+    vi: 'Mở khóa',
+  },
+  adminPasscodeCancelBtn: {
+    en: 'Cancel',
+    vi: 'Hủy',
+  },
+  adminPasscodeError: {
+    en: 'Invalid code',
+    vi: 'Mã không hợp lệ',
+  },
+  adminUnlockedBadge: {
+    en: 'Admin Mode Active',
+    vi: 'Đã mở khóa Quản trị viên',
+  },
+  adminLockedHint: {
+    en: 'Origin, class, looks, and family dynamic are rolled randomly when you begin.',
+    vi: 'Xuất thân, gia cảnh, ngoại hình và hoàn cảnh gia đình sẽ được tạo ngẫu nhiên khi bắt đầu.',
+  },
+  adminStartingCashLabel: {
+    en: 'Starting Cash Override (USD)',
+    vi: 'Ghi đè Tiền khởi đầu (USD)',
+  },
+  adminStartingKarmaLabel: {
+    en: 'Starting Karma',
+    vi: 'Nghiệp lực khởi đầu',
+  },
+  adminPresetMaxStats: {
+    en: 'Max 100 All',
+    vi: 'Tối đa 100',
+  },
+  adminPresetZeroLooks: {
+    en: 'Looks 0',
+    vi: 'Ngoại hình 0',
+  },
+  adminPresetBillionaire: {
+    en: 'Billionaire Start',
+    vi: 'Khởi đầu Tỷ phú',
+  },
+  adminResetOverride: {
+    en: 'Class Default',
+    vi: 'Mặc định theo Gia cảnh',
+  },
+  // Five Starting Family Dynamics
+  familyDynamicLabel: {
+    en: 'Family Dynamic',
+    vi: 'Hoàn cảnh Gia đình',
+  },
+  familyDynamicLoving: {
+    en: 'Loving Family',
+    vi: 'Gia đình Yêu thương',
+  },
+  familyDynamicLovingHint: {
+    en: 'Both parents together (80–95% bonds), childhood Happiness +2/yr, Stress -2/yr, generous support.',
+    vi: 'Cha mẹ hòa thuận (80–95% tình cảm), tuổi thơ +2 Hạnh phúc/năm, -2 Căng thẳng/năm, hỗ trợ tốt.',
+  },
+  familyDynamicDivorced: {
+    en: 'Divorced Family',
+    vi: 'Gia đình Ly hôn',
+  },
+  familyDynamicDivorcedHint: {
+    en: 'Separated parents, tighter budget, childhood Stress +2/yr, and periodic family tension.',
+    vi: 'Cha mẹ ly hôn, tài chính eo hẹp hơn, tuổi thơ +2 Căng thẳng/năm và những mâu thuẫn gia đình.',
+  },
+  familyDynamicAbusive: {
+    en: 'Abusive / Toxic Family',
+    vi: 'Gia đình Bạo hành / Độc hại',
+  },
+  familyDynamicAbusiveHint: {
+    en: 'Very low parent bonds (5–25%), childhood Happiness -4/yr & Stress +5/yr, relief upon leaving at 18.',
+    vi: 'Tình cảm rất thấp (5–25%), tuổi thơ -4 Hạnh phúc & +5 Căng thẳng/năm, nhẹ nhõm khi rời nhà năm 18 tuổi.',
+  },
+  familyDynamicParentless: {
+    en: 'Parentless',
+    vi: 'Không có Cha Mẹ',
+  },
+  familyDynamicParentlessHint: {
+    en: 'Raised under minimal guardian/state care with no parental income or inheritance; independent at 18.',
+    vi: 'Lớn lên dưới sự bảo trợ tối thiểu, không có cha mẹ hay thừa kế; bắt buộc tự lập chỗ ở năm 18 tuổi.',
+  },
+  familyDynamicOrphan: {
+    en: 'Orphan (Orphanage)',
+    vi: 'Trẻ Mồ côi (Trại Trẻ)',
+  },
+  familyDynamicOrphanHint: {
+    en: 'Spawned in an orphanage (-3 Happiness/+3 Stress/yr), rare Adoption chance (Ages 2–12), emancipation stipend at 18.',
+    vi: 'Lớn lên tại trại trẻ mồ côi (-3 Hạnh phúc/+3 Căng thẳng/năm), có cơ hội hiếm được nhận nuôi (2–12 tuổi) và trợ cấp tự lập năm 18 tuổi.',
+  },
+  // Event Modal Visual Tone Badges
+  eventToneDangerBadge: {
+    en: 'High Stakes',
+    vi: 'Nguy hiểm',
+  },
+  eventToneGoodBadge: {
+    en: 'Lucky Moment',
+    vi: 'Cơ hội tốt',
+  },
+  eventToneOrdinaryBadge: {
+    en: 'Life Moment',
+    vi: 'Tình huống',
   },
 } as const;
 

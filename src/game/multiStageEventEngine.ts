@@ -1,3 +1,4 @@
+import { APPEARANCE_EVENTS } from '../data/appearanceEvents';
 import { ENCOUNTER_MULTI_STAGE_EVENTS } from '../data/encounterEvents';
 import { FAMILY_LIFE_EVENTS } from '../data/familyLifeEvents';
 import { COUNTRIES, generateRandomName } from '../data/i18n';
@@ -7,7 +8,10 @@ import { enforceModelAppearanceRequirement } from '../data/careers';
 import type {
   ActionIconName,
   ActiveMultiStageEventState,
+  DangerCueType,
+  EventOutcomeFeedbackKind,
   EventQualificationTag,
+  EventVisualTone,
   FloatingStatPill,
   Gender,
   LifeState,
@@ -29,13 +33,14 @@ import { clampStat, makeId } from '../utils/format';
 import { pickDefaultAppearanceForCountry } from '../utils/avatarProfile';
 import { createPendingTrial } from './expansionEngine';
 
-export { FAMILY_LIFE_EVENTS, SCHOOL_LIFE_EVENTS };
+export { APPEARANCE_EVENTS, FAMILY_LIFE_EVENTS, SCHOOL_LIFE_EVENTS };
 
 export const ALL_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
   ...ENCOUNTER_MULTI_STAGE_EVENTS,
   ...MULTI_STAGE_DILEMMA_EVENTS,
   ...SCHOOL_LIFE_EVENTS,
   ...FAMILY_LIFE_EVENTS,
+  ...APPEARANCE_EVENTS,
 ];
 
 export const SPECIAL_ENCOUNTER_CATEGORIES: ReadonlySet<MultiStageEventCategory> = new Set([
@@ -388,6 +393,7 @@ export function createActiveMultiStageEvent(
     icon: spec.icon,
     category: spec.category,
     ...(spec.dangerCue ? { dangerCue: spec.dangerCue } : {}),
+    ...(spec.eventTone ? { eventTone: spec.eventTone } : {}),
     currentNodeId: spec.entryNodeId,
     stageNumber: entryNode?.stageNumber ?? 1,
     totalStages: spec.totalStages,
@@ -423,6 +429,15 @@ export function isMiddleClassOrBelowHousehold(life: LifeState): boolean {
 export function isSpecEligibleForLife(spec: MultiStageEventSpec, life: LifeState): boolean {
   if (spec.isFollowUpArc) return false;
   if (life.age < spec.minAge || life.age > spec.maxAge) return false;
+  if (typeof spec.minLooks === 'number' && life.stats.looks < spec.minLooks) return false;
+  if (typeof spec.maxLooks === 'number' && life.stats.looks > spec.maxLooks) return false;
+  if (spec.requiresFamilyDynamic) {
+    const activeDyn = life.familyDynamic ?? (life.isOrphan ? 'orphan' : 'loving');
+    const allowedDyns = Array.isArray(spec.requiresFamilyDynamic)
+      ? spec.requiresFamilyDynamic
+      : [spec.requiresFamilyDynamic];
+    if (!allowedDyns.includes(activeDyn)) return false;
+  }
   if (life.prisonYearsLeft > 0) return false;
   if (life.godhood?.active) return false;
   if (spec.requiresMiddleClassOrBelow && !isMiddleClassOrBelowHousehold(life)) return false;
@@ -590,21 +605,26 @@ export function pickOrdinaryMultiStageEventForAge(
     ...SCHOOL_LIFE_EVENTS,
     ...FAMILY_LIFE_EVENTS,
     ...MULTI_STAGE_DILEMMA_EVENTS,
+    ...APPEARANCE_EVENTS,
   ];
 
-  const eligible = ordinaryCatalog.filter(
-    (spec) =>
-      !spec.isFollowUpArc &&
-      !isSpecialEncounterCategory(spec.category) &&
-      isSpecEligibleForLife(spec, life)
-  );
+  const recentAppearanceMap = life.appearanceRecentIds ?? {};
+
+  const eligible = ordinaryCatalog.filter((spec) => {
+    if (spec.isFollowUpArc || isSpecialEncounterCategory(spec.category)) return false;
+    if (!isSpecEligibleForLife(spec, life)) return false;
+    if (spec.category === 'appearance') {
+      const lastSeen = recentAppearanceMap[spec.id];
+      if (typeof lastSeen === 'number' && life.age - lastSeen <= 1) {
+        return false;
+      }
+    }
+    return true;
+  });
   if (eligible.length === 0) return null;
 
   const unseen = eligible.filter((spec) => !life.seenEventIds.includes(spec.id));
   const candidatePool = unseen.length > 0 ? unseen : eligible;
-
-  const schoolCandidates = candidatePool.filter((s) => s.category === 'school_life');
-  const familyCandidates = candidatePool.filter((s) => s.category === 'family_life');
 
   const inSchoolBand = getActiveSchoolBand(life) !== null;
   const hasRichFamilyContext =
@@ -616,17 +636,227 @@ export function pickOrdinaryMultiStageEventForAge(
       (r) => r.alive && (r.role === 'mother' || r.role === 'father') && r.age >= 60
     );
 
-  let selectedBucket = candidatePool;
-  if (inSchoolBand && schoolCandidates.length > 0 && rng() < 0.6) {
-    selectedBucket = schoolCandidates;
-  } else if (hasRichFamilyContext && familyCandidates.length > 0 && rng() < 0.55) {
-    selectedBucket = familyCandidates;
-  } else if (familyCandidates.length > 0 && rng() < 0.35) {
-    selectedBucket = familyCandidates;
+  // Weighted draw giving Appearance-Reactive events a 3x selection boost (extra boost for viral candid at Looks >= 85)
+  // while keeping School Life, Family Life (including orphan adoption / childhood dynamics), and Dilemmas lively.
+  const weights = candidatePool.map((spec) => {
+    let w = 10;
+    if (spec.category === 'appearance') {
+      w = 30;
+      if (spec.id === 'app_viral_campus_candid' && life.stats.looks >= 85) {
+        w = 45;
+      }
+      if (spec.maxLooks && life.stats.looks < 10) {
+        w = 38;
+      }
+    } else if (spec.category === 'school_life' && inSchoolBand) {
+      w = 18;
+    } else if (spec.category === 'family_life') {
+      if (spec.id === 'family_orphan_rare_adoption') {
+        w = 9;
+      } else if (spec.requiresFamilyDynamic) {
+        w = 24;
+      } else if (hasRichFamilyContext) {
+        w = 16;
+      }
+    }
+    return w;
+  });
+
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  let roll = rng() * totalWeight;
+  let picked = candidatePool[0];
+  for (let i = 0; i < candidatePool.length; i += 1) {
+    roll -= weights[i];
+    if (roll <= 0) {
+      picked = candidatePool[i];
+      break;
+    }
+  }
+  return { activeEvent: createActiveMultiStageEvent(picked, life) };
+}
+
+/**
+ * Picks an Appearance-Reactive Multi-Stage Event for extreme Looks tiers (<= 35 or >= 75).
+ * Respects a short 2-year cooldown via `life.lastAppearanceEventAge` and NEVER touches
+ * `life.lastSpecialEncounterAge`.
+ */
+export function pickAppearanceEventForAge(
+  life: LifeState,
+  rng = Math.random,
+  options?: { ignoreCooldown?: boolean }
+): { activeEvent: ActiveMultiStageEventState } | null {
+  if (!life.alive || life.prisonYearsLeft > 0 || life.godhood?.active) return null;
+  const looks = life.stats.looks;
+  if (looks > 35 && looks < 75) return null;
+
+  if (!options?.ignoreCooldown) {
+    const lastAppAge =
+      typeof life.lastAppearanceEventAge === 'number' && Number.isFinite(life.lastAppearanceEventAge)
+        ? life.lastAppearanceEventAge
+        : -99;
+    if (life.age - lastAppAge < 2) return null;
   }
 
-  const picked = selectedBucket[Math.floor(rng() * selectedBucket.length)] ?? selectedBucket[0];
+  const eligible = APPEARANCE_EVENTS.filter((spec) => isSpecEligibleForLife(spec, life));
+  if (eligible.length === 0) return null;
+
+  const unseen = eligible.filter((spec) => !life.seenEventIds.includes(spec.id));
+  const pool = unseen.length > 0 ? unseen : eligible;
+  const picked = pool[Math.floor(rng() * pool.length)] ?? pool[0];
   return { activeEvent: createActiveMultiStageEvent(picked, life) };
+}
+
+const GOOD_EVENT_ICONS = new Set<ActionIconName>([
+  'appearanceLoveLetter',
+  'appearanceAdmiration',
+  'scholarship',
+  'fameStar',
+  'modelScout',
+  'lottery',
+  'lixi',
+  'ring',
+  'baby',
+  'olympiad',
+  'academicOlympiad',
+  'schoolRomance',
+  'findLove',
+  'holidayReunion',
+  'brandSponsorship',
+  'championshipCup',
+  'scoutDraft',
+]);
+
+const DANGER_EVENT_ICONS = new Set<ActionIconName>([
+  'ghostHaunting',
+  'robberMugging',
+  'homeInvasion',
+  'serialStalker',
+  'scamAlert',
+  'familyCrisis',
+  'crime',
+  'prison',
+  'courtroom',
+  'mutant',
+  'appearanceBullying',
+  'appearanceCyberbully',
+  'bankruptcyAlert',
+  'productRecall',
+  'royalScandal',
+  'murderAmbush',
+  'murderPoison',
+  'murderAccident',
+  'hireHitman',
+  'homeless',
+  'worldCrisis',
+]);
+
+/**
+ * Classifies any classic or multi-stage event into one of 3 crisp EventModal visual border tones:
+ * - 'danger' (Red): threats, hauntings, crimes, scams, bullying, crises, or explicit dangerCue
+ * - 'good' (Green): windfalls, admiration, love letters, scholarships, scouting, romance, or lucky breaks
+ * - 'ordinary' (Blue): standard everyday, school, family, career, and neutral life choices
+ */
+export function getEventVisualTone(input?: {
+  eventTone?: EventVisualTone;
+  dangerCue?: DangerCueType;
+  category?: string;
+  id?: string;
+  specId?: string;
+  icon?: ActionIconName;
+  title?: LocalizedText;
+} | null): EventVisualTone {
+  if (!input) return 'ordinary';
+  if (input.eventTone) return input.eventTone;
+  if (input.dangerCue) return 'danger';
+
+  const cat = (input.category ?? '').toLowerCase();
+  if (
+    cat === 'paranormal' ||
+    cat === 'robbery' ||
+    cat === 'stalker' ||
+    cat === 'crime' ||
+    cat === 'mutant'
+  ) {
+    return 'danger';
+  }
+
+  if (input.icon && DANGER_EVENT_ICONS.has(input.icon)) {
+    return 'danger';
+  }
+
+  const keyStr = `${input.id ?? ''} ${input.specId ?? ''} ${input.title?.en ?? ''}`.toLowerCase();
+  if (
+    /(raid|scam|bully|cyberbully|stalker|killer|murder|robber|invasion|ghost|haunt|crisis|accident|collapse|fraud|audit|scandal|bias|walkout|extort|mugger|fire|emergency)/.test(
+      keyStr
+    )
+  ) {
+    return 'danger';
+  }
+
+  if (cat === 'viral' || cat === 'romance') {
+    return 'good';
+  }
+
+  if (input.icon && GOOD_EVENT_ICONS.has(input.icon)) {
+    return 'good';
+  }
+
+  if (
+    /(windfall|lottery|scholarship|love letter|admiration|vip|velvet-rope|bonus|jackpot|award|honor|inheritance|scout|viral|lucky|gift|prize|grant|promotion|celebrat|breakthrough)/.test(
+      keyStr
+    )
+  ) {
+    return 'good';
+  }
+
+  return 'ordinary';
+}
+
+const INJURY_FEEDBACK_REGEX =
+  /(injur|fractur|broken bone|stab|shot|gunshot|wound|bleed|concussion|punch|beaten|bruis|shove|hospital|ambulance|burn|sprain|chấn thương|bị thương|đâm|bắn|gãy xương|chảy máu|bầm dập|nhập viện|cấp cứu|đập mạnh|đánh)/i;
+
+const DISAPPOINTED_FEEDBACK_REGEX =
+  /(scam|fraud|swindl|ghosted|ghosts you|rejected|missed opportunity|stood up|walk out|walked out|bounced|flopped|disappoint|humiliat|embarrass|cheated|snub|rigged|wasting your|lừa đảo|bị lừa|quỵt|bỏ lỡ|lỡ hẹn|từ chối|thất vọng|bẽ mặt|bỏ đi|bỏ về|hụt hẫng|mất hút|cú lừa|phớt lờ|uổng công)/i;
+
+/**
+ * Analyzes an event outcome to trigger visceral audio/visual feedback:
+ * - 'ouch': physical injury, significant health loss (<= -8), or death
+ * - 'disappointed': scams, rejections, missed opportunities, or disheartening setbacks
+ * - 'none': positive or routine outcomes
+ */
+export function detectEventOutcomeFeedback(input: {
+  feedbackCue?: EventOutcomeFeedbackKind;
+  text?: LocalizedText | null;
+  tone?: LogEntry['tone'];
+  healthDelta?: number;
+  cashDelta?: number;
+  happinessDelta?: number;
+  inflictedInjuries?: MedicalInjuryType[];
+  died?: boolean;
+}): EventOutcomeFeedbackKind {
+  if (input.feedbackCue && input.feedbackCue !== 'none') return input.feedbackCue;
+  if (input.died) return 'ouch';
+  if (input.inflictedInjuries && input.inflictedInjuries.length > 0) return 'ouch';
+  if (typeof input.healthDelta === 'number' && input.healthDelta <= -8) return 'ouch';
+
+  const combinedText = `${input.text?.en ?? ''} ${input.text?.vi ?? ''}`;
+  if (combinedText.trim().length > 0 && INJURY_FEEDBACK_REGEX.test(combinedText)) {
+    return 'ouch';
+  }
+
+  if (combinedText.trim().length > 0 && DISAPPOINTED_FEEDBACK_REGEX.test(combinedText)) {
+    return 'disappointed';
+  }
+
+  if (
+    input.tone === 'negative' &&
+    ((typeof input.cashDelta === 'number' && input.cashDelta < 0) ||
+      (typeof input.happinessDelta === 'number' && input.happinessDelta <= -6))
+  ) {
+    return 'disappointed';
+  }
+
+  return 'none';
 }
 
 export function pickMultiStageEventForAge(
@@ -719,6 +949,7 @@ export interface MultiStageChoiceResolution {
   deltas: FloatingStatPill[];
   died: boolean;
   tone: 'neutral' | 'positive' | 'negative' | 'milestone' | 'crime';
+  outcomeFeedback: EventOutcomeFeedbackKind;
 }
 
 export function resolveMultiStageChoice(
@@ -736,6 +967,7 @@ export function resolveMultiStageChoice(
       deltas: [],
       died: !life.alive,
       tone: 'neutral',
+      outcomeFeedback: 'none',
     };
   }
 
@@ -748,6 +980,7 @@ export function resolveMultiStageChoice(
       deltas: [],
       died: !life.alive,
       tone: 'neutral',
+      outcomeFeedback: 'none',
     };
   }
 
@@ -837,6 +1070,21 @@ export function resolveMultiStageChoice(
       stepCashDelta += appliedCash;
       if (appliedCash !== 0) deltas.push({ id: makeId('d'), stat: 'cash', delta: appliedCash });
     }
+  }
+
+  // Extra emotional harshness when Looks < 10 during negative lookism/bullying events
+  if (
+    spec.category === 'appearance' &&
+    typeof spec.maxLooks === 'number' &&
+    next.stats.looks < 10 &&
+    picked.tone !== 'positive' &&
+    (stepHappinessDelta < 0 || (picked.effects?.stress ?? 0) > 0)
+  ) {
+    const beforeH = next.stats.happiness;
+    next.stats.happiness = clampStat(beforeH - 2);
+    stepHappinessDelta += next.stats.happiness - beforeH;
+    const beforeS = next.stress ?? 15;
+    next.stress = clampStat(beforeS + 2);
   }
 
   // Handle discounted haunted asset sale
@@ -1096,6 +1344,134 @@ export function resolveMultiStageChoice(
     }
   }
 
+  if (picked.acceptConfession) {
+    const currentPartner = next.relationships.find(
+      (r) => r.alive && (r.role === 'partner' || r.role === 'spouse')
+    );
+    const loverGender: Gender =
+      next.gender === 'male'
+        ? 'female'
+        : next.gender === 'female'
+        ? 'male'
+        : rng() < 0.5
+        ? 'female'
+        : 'male';
+    const loverAppearance = pickDefaultAppearanceForCountry(next.countryCode, {}, rng);
+    const newLover: Person = {
+      id: makeId('p'),
+      name: generateRandomName(countryPreset, loverGender),
+      role: 'partner',
+      gender: loverGender,
+      age: Math.max(12, next.age + Math.floor(rng() * 3) - 1),
+      relationship: 80,
+      alive: true,
+      yearsDated: 0,
+      smarts: clampStat(60 + Math.floor(rng() * 32)),
+      looks: clampStat(68 + Math.floor(rng() * 28)),
+      personalityTrait: 'loyal',
+      race: loverAppearance.race,
+      skinTone: loverAppearance.skinTone,
+      hairColor: loverAppearance.hairColor,
+      eyeColor: loverAppearance.eyeColor,
+    };
+
+    if (!currentPartner) {
+      next.relationships = [...next.relationships, newLover];
+    } else {
+      // Infidelity consequence: major relationship hit on existing partner/spouse, karma penalty & breakup risk
+      next.karma = clampStat(next.karma - 8);
+      stepKarmaDelta -= 8;
+      const brokeUp = rng() < 0.6;
+      if (brokeUp) {
+        next.relationships = [
+          ...next.relationships.filter((r) => r.id !== currentPartner.id),
+          newLover,
+        ];
+        next.stats.happiness = clampStat(next.stats.happiness - 6);
+        next.stress = clampStat((next.stress ?? 15) + 8);
+        next.logs = [
+          ...next.logs,
+          {
+            id: makeId('log'),
+            age: next.age,
+            text: {
+              en: `${currentPartner.name} discovered you accepted someone else’s confession and broke up with you immediately!`,
+              vi: `${currentPartner.name} phát hiện bạn nhận lời tỏ tình của người khác và lập tức chia tay trong giận dữ!`,
+            },
+            tone: 'negative',
+            icon: 'appearanceWorkplaceRomance',
+          },
+        ];
+      } else {
+        next.relationships = next.relationships.map((r) =>
+          r.id === currentPartner.id
+            ? { ...r, relationship: clampStat(r.relationship - 35) }
+            : r
+        );
+        next.stress = clampStat((next.stress ?? 15) + 6);
+        next.logs = [
+          ...next.logs,
+          {
+            id: makeId('log'),
+            age: next.age,
+            text: {
+              en: `Rumors of your flirtation reached ${currentPartner.name}, severely straining your trust (-35 relationship, -8 Karma).`,
+              vi: `Tin đồn bạn nhận lời tỏ tình bên ngoài đến tai ${currentPartner.name}, khiến niềm tin rạn nứt nghiêm trọng (-35 tình cảm, -8 Nghiệp thiện).`,
+            },
+            tone: 'negative',
+            icon: 'appearanceWorkplaceRomance',
+          },
+        ];
+      }
+    }
+  }
+
+  if (picked.setAdoptedFamily) {
+    const momApp = pickDefaultAppearanceForCountry(next.countryCode, {}, rng);
+    const dadApp = pickDefaultAppearanceForCountry(next.countryCode, {}, rng);
+    const adoptiveMom: Person = {
+      id: makeId('p'),
+      name: generateRandomName(countryPreset, 'female'),
+      role: 'mother',
+      gender: 'female',
+      age: next.age + 27 + Math.floor(rng() * 8),
+      relationship: 84 + Math.floor(rng() * 11),
+      alive: true,
+      race: momApp.race,
+      skinTone: momApp.skinTone,
+      hairColor: momApp.hairColor,
+      eyeColor: momApp.eyeColor,
+      jobTitle: { en: 'Primary School Teacher', vi: 'Giáo viên Tiểu học' },
+      annualIncome: next.countryCode === 'VN' ? 9_500 : 54_000,
+      netWorth: 42_000,
+    };
+    const adoptiveDad: Person = {
+      id: makeId('p'),
+      name: generateRandomName(countryPreset, 'male'),
+      role: 'father',
+      gender: 'male',
+      age: next.age + 29 + Math.floor(rng() * 8),
+      relationship: 84 + Math.floor(rng() * 11),
+      alive: true,
+      race: dadApp.race,
+      skinTone: dadApp.skinTone,
+      hairColor: dadApp.hairColor,
+      eyeColor: dadApp.eyeColor,
+      jobTitle: { en: 'Civil Project Engineer', vi: 'Kỹ sư Xây dựng' },
+      annualIncome: next.countryCode === 'VN' ? 11_000 : 62_000,
+      netWorth: 55_000,
+    };
+    next.relationships = [adoptiveMom, adoptiveDad, ...next.relationships];
+    next.isOrphan = false;
+    next.familyDynamic = 'loving';
+    if (next.familyBackground === 'poor') {
+      next.familyBackground = 'average';
+    }
+    if (next.housing) {
+      next.housing = { ...next.housing, livingWithParents: true };
+    }
+  }
+
   if (typeof picked.riskPartnerBreakupChance === 'number' && picked.riskPartnerBreakupChance > 0) {
     if (rng() < picked.riskPartnerBreakupChance) {
       next.relationships = next.relationships.filter(
@@ -1161,6 +1537,17 @@ export function resolveMultiStageChoice(
   const nextNode =
     picked.nextNodeId && next.alive ? spec.nodes[picked.nextNodeId] : undefined;
 
+  const stepFeedback = detectEventOutcomeFeedback({
+    feedbackCue: picked.feedbackCue,
+    text: interpolatedStepText,
+    tone: picked.tone ?? 'neutral',
+    healthDelta: stepHealthDelta,
+    cashDelta: stepCashDelta,
+    happinessDelta: stepHappinessDelta,
+    inflictedInjuries: picked.inflictInjury ? [picked.inflictInjury] : [],
+    died: !next.alive,
+  });
+
   if (nextNode) {
     const nextActiveEvent: ActiveMultiStageEventState = {
       ...activeEvent,
@@ -1183,6 +1570,7 @@ export function resolveMultiStageChoice(
       deltas,
       died: false,
       tone: picked.tone ?? 'neutral',
+      outcomeFeedback: stepFeedback,
     };
   }
 
@@ -1192,6 +1580,13 @@ export function resolveMultiStageChoice(
   }
   if (!spec.isFollowUpArc && isSpecialEncounterCategory(spec.category)) {
     next.lastSpecialEncounterAge = next.age;
+  }
+  if (spec.category === 'appearance') {
+    next.lastAppearanceEventAge = next.age;
+    next.appearanceRecentIds = {
+      ...(next.appearanceRecentIds ?? {}),
+      [spec.id]: next.age,
+    };
   }
 
   const injurySuffixEn =
@@ -1240,6 +1635,7 @@ export function resolveMultiStageChoice(
     deltas,
     died: !next.alive,
     tone: resolvedTone,
+    outcomeFeedback: stepFeedback,
   };
 }
 

@@ -2,16 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { t } from '../data/i18n';
 import {
   buildCountryContextVars,
+  getEventVisualTone,
   getMultiStageEventById,
   getVisibleNodeChoices,
   interpolateLocalizedText,
-  isChoiceQualificationMet,
 } from '../game/multiStageEventEngine';
 import type {
   ActiveMultiStageEventState,
   Currency,
   DangerCueType,
-  EventQualificationTag,
+  EventVisualTone,
   GameEvent,
   Language,
   LifeState,
@@ -31,39 +31,70 @@ interface EventModalProps {
   lang: Language;
   currency: Currency;
   onChoose: (choiceId: string) => void;
+  isShaking?: boolean;
 }
 
 const DANGER_INPUT_LOCK_MS = 750;
 
-function getQualificationLabel(tag: EventQualificationTag, lang: Language): string {
-  switch (tag) {
-    case 'martial_arts':
-      return t('qualMartialArts', lang);
-    case 'high_smarts':
-      return t('qualHighSmarts', lang);
-    case 'high_health':
-      return t('qualHighHealth', lang);
-    case 'owned_weapon':
-      return t('qualOwnedWeapon', lang);
-    case 'high_security':
-      return t('qualHighSecurity', lang);
-    case 'mutant_power':
-      return t('qualMutantPower', lang);
-    case 'god_power':
-      return t('qualGodPower', lang);
-    case 'high_wealth':
-      return t('qualHighWealth', lang);
-    case 'high_karma':
-      return t('qualHighKarma', lang);
+function getToneBorderClasses(tone: EventVisualTone, isDark: boolean): string {
+  if (tone === 'danger') {
+    return 'border-2 border-red-500 ring-4 ring-red-500/25 shadow-[0_0_40px_rgba(220,38,38,0.34)]';
   }
+  if (tone === 'good') {
+    return isDark
+      ? 'border-2 border-emerald-400 ring-4 ring-emerald-500/25 shadow-[0_0_32px_rgba(16,185,129,0.28)]'
+      : 'border-2 border-emerald-500 ring-4 ring-emerald-500/20 shadow-[0_0_28px_rgba(16,185,129,0.22)]';
+  }
+  return isDark
+    ? 'border-2 border-blue-400 ring-4 ring-blue-500/20 shadow-[0_0_26px_rgba(59,130,246,0.24)]'
+    : 'border-2 border-blue-500 ring-4 ring-blue-500/15 shadow-[0_0_24px_rgba(59,130,246,0.18)]';
+}
+
+function getToneBadgeClasses(tone: EventVisualTone, isDark: boolean): string {
+  if (tone === 'danger') {
+    return isDark
+      ? 'bg-red-500/25 text-red-200 border border-red-400/40'
+      : 'bg-red-100 text-red-800 border border-red-300';
+  }
+  if (tone === 'good') {
+    return isDark
+      ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+      : 'bg-emerald-100 text-emerald-800 border border-emerald-300';
+  }
+  return isDark
+    ? 'bg-blue-500/25 text-blue-200 border border-blue-400/40'
+    : 'bg-blue-100 text-blue-800 border border-blue-300';
+}
+
+function getToneBadgeLabel(tone: EventVisualTone, lang: Language): string {
+  if (tone === 'danger') return t('eventToneDangerBadge', lang);
+  if (tone === 'good') return t('eventToneGoodBadge', lang);
+  return t('eventToneOrdinaryBadge', lang);
+}
+
+function getChoiceButtonClasses(tone: EventVisualTone, isDark: boolean): string {
+  if (isDark) {
+    if (tone === 'danger') {
+      return 'border-2 border-slate-600 bg-slate-800 text-white shadow-sm hover:border-red-400 hover:bg-red-950/60';
+    }
+    if (tone === 'good') {
+      return 'border-2 border-slate-600 bg-slate-800 text-white shadow-sm hover:border-emerald-400 hover:bg-emerald-950/60';
+    }
+    return 'border-2 border-slate-600 bg-slate-800 text-white shadow-sm hover:border-blue-400 hover:bg-blue-950/60';
+  }
+  if (tone === 'danger') {
+    return 'border-2 border-slate-300 bg-slate-50 text-slate-950 shadow-xs hover:border-red-500 hover:bg-red-50/80 hover:shadow-sm';
+  }
+  if (tone === 'good') {
+    return 'border-2 border-slate-300 bg-slate-50 text-slate-950 shadow-xs hover:border-emerald-600 hover:bg-emerald-50/80 hover:shadow-sm';
+  }
+  return 'border-2 border-slate-300 bg-slate-50 text-slate-950 shadow-xs hover:border-blue-600 hover:bg-blue-50/80 hover:shadow-sm';
 }
 
 function getDangerPresentation(cue: DangerCueType, lang: Language) {
   if (cue === 'killer' || cue === 'lethal') {
     return {
       label: t('dangerBannerKiller', lang),
-      cardGlow:
-        'border-2 border-red-500/85 ring-4 ring-red-600/20 shadow-[0_0_38px_rgba(220,38,38,0.34)]',
       stripClass:
         'bg-gradient-to-r from-red-700 via-rose-600 to-red-700 text-white border border-red-400/50 shadow-sm',
       lockTextClass: 'text-red-100/90',
@@ -73,21 +104,17 @@ function getDangerPresentation(cue: DangerCueType, lang: Language) {
   if (cue === 'ghost') {
     return {
       label: t('dangerBannerGhost', lang),
-      cardGlow:
-        'border-2 border-violet-500/80 ring-4 ring-violet-500/20 shadow-[0_0_38px_rgba(124,58,237,0.32)]',
       stripClass:
-        'bg-gradient-to-r from-slate-800 via-violet-900 to-slate-800 text-violet-100 border border-violet-400/45 shadow-sm',
-      lockTextClass: 'text-violet-200/90',
+        'bg-gradient-to-r from-slate-800 via-red-900 to-slate-800 text-rose-100 border border-red-400/45 shadow-sm',
+      lockTextClass: 'text-rose-200/90',
       iconKind: 'ghost' as const,
     };
   }
   return {
     label: t('dangerBannerCrime', lang),
-    cardGlow:
-      'border-2 border-amber-500/85 ring-4 ring-rose-500/20 shadow-[0_0_36px_rgba(217,119,6,0.3)]',
     stripClass:
-      'bg-gradient-to-r from-amber-600 to-rose-700 text-white border border-amber-300/50 shadow-sm',
-    lockTextClass: 'text-amber-50/95',
+      'bg-gradient-to-r from-red-600 to-rose-700 text-white border border-red-300/50 shadow-sm',
+    lockTextClass: 'text-red-50/95',
     iconKind: 'crime' as const,
   };
 }
@@ -165,6 +192,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   lang,
   currency,
   onChoose,
+  isShaking = false,
 }) => {
   const msSpec = multiStageEvent ? getMultiStageEventById(multiStageEvent.specId) : undefined;
   const activeDangerCue: DangerCueType | undefined = multiStageEvent
@@ -215,6 +243,14 @@ export const EventModal: React.FC<EventModalProps> = ({
 
     const visibleChoices = getVisibleNodeChoices(node, life);
     const promptText = interpolateLocalizedText(node.prompt, multiStageEvent.contextVars);
+    const eventTone: EventVisualTone = getEventVisualTone({
+      dangerCue: activeDangerCue,
+      category: multiStageEvent.category,
+      eventTone: multiStageEvent.eventTone ?? spec.eventTone,
+      specId: multiStageEvent.specId,
+      icon: multiStageEvent.icon,
+      title: multiStageEvent.title,
+    });
     const isDarkEvent =
       multiStageEvent.category === 'paranormal' ||
       multiStageEvent.category === 'stalker' ||
@@ -231,19 +267,16 @@ export const EventModal: React.FC<EventModalProps> = ({
         data-testid="multi-stage-event-modal"
         data-danger-cue={activeDangerCue ?? 'none'}
         data-danger-locked={isDangerLocked ? 'true' : 'false'}
+        data-event-tone={eventTone}
       >
         <div
-          className={`w-full max-w-[440px] max-h-[88dvh] overflow-y-auto rounded-3xl p-5 shadow-2xl animate-[floatUpFade_0.2s_ease-out_reverse] ${
+          className={`w-full max-w-[440px] max-h-[88dvh] overflow-y-auto rounded-3xl p-5 shadow-2xl ${
+            isShaking ? 'animate-hurt-shake' : 'animate-[floatUpFade_0.2s_ease-out_reverse]'
+          } ${
             isDarkEvent
               ? 'bg-slate-900 text-slate-100'
               : 'bg-white text-slate-900'
-          } ${
-            dangerUI
-              ? dangerUI.cardGlow
-              : isDarkEvent
-              ? 'border border-slate-700'
-              : 'border border-slate-200'
-          }`}
+          } ${getToneBorderClasses(eventTone, isDarkEvent)}`}
         >
           {dangerUI && (
             <div
@@ -279,16 +312,27 @@ export const EventModal: React.FC<EventModalProps> = ({
                 >
                   {t('yearHeading', lang)} {age} · {t('chooseWisely', lang)}
                 </span>
-                <span
-                  data-testid="event-stage-badge"
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide ${
-                    isDarkEvent
-                      ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/30'
-                      : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                  }`}
-                >
-                  {t('eventStageLabel', lang)} {multiStageEvent.stageNumber} / {multiStageEvent.totalStages}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    data-testid="event-tone-badge"
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide ${getToneBadgeClasses(
+                      eventTone,
+                      isDarkEvent
+                    )}`}
+                  >
+                    {getToneBadgeLabel(eventTone, lang)}
+                  </span>
+                  <span
+                    data-testid="event-stage-badge"
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide ${
+                      isDarkEvent
+                        ? 'bg-slate-800 text-slate-200 border border-slate-600'
+                        : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}
+                  >
+                    {t('eventStageLabel', lang)} {multiStageEvent.stageNumber} / {multiStageEvent.totalStages}
+                  </span>
+                </div>
               </div>
               <h3
                 className={`text-base font-extrabold leading-snug mt-1 ${
@@ -325,7 +369,7 @@ export const EventModal: React.FC<EventModalProps> = ({
             className={`text-sm leading-relaxed mb-4 rounded-2xl p-3.5 border ${
               isDarkEvent
                 ? 'bg-slate-800/80 border-slate-700 text-slate-200'
-                : 'bg-slate-50 border-slate-100 text-slate-700'
+                : 'bg-slate-50 border-slate-200/80 text-slate-800'
             }`}
           >
             {formatLocalizedEventText(promptText, lang, currency)}
@@ -339,7 +383,6 @@ export const EventModal: React.FC<EventModalProps> = ({
               );
               const costUsd = choice.costUsd ?? 0;
               const cannotAfford = costUsd > 0 && life.cash < costUsd;
-              const qualMet = isChoiceQualificationMet(life, choice.qualificationTag);
               const isDisabled = cannotAfford || isDangerLocked;
 
               return (
@@ -349,53 +392,35 @@ export const EventModal: React.FC<EventModalProps> = ({
                   disabled={isDisabled}
                   data-testid={`event-choice-${choice.id}`}
                   onClick={() => handleChoiceClick(choice.id)}
-                  className={`w-full min-h-[48px] px-4 py-2.5 rounded-2xl border text-left text-sm font-semibold active:scale-[0.98] transition-all duration-200 flex items-center justify-between gap-2.5 disabled:opacity-60 disabled:cursor-not-allowed ${
+                  className={`w-full min-h-[50px] px-4 py-3 rounded-2xl text-left text-sm font-bold active:scale-[0.98] transition-all duration-150 flex items-center justify-between gap-2.5 disabled:opacity-55 disabled:cursor-not-allowed ${getChoiceButtonClasses(
+                    eventTone,
                     isDarkEvent
-                      ? 'border-slate-700 bg-slate-800/90 text-slate-100 hover:border-indigo-400 hover:bg-indigo-950/70'
-                      : 'border-slate-200 bg-white text-slate-800 hover:border-emerald-500 hover:bg-emerald-50/60'
-                  }`}
+                  )}`}
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="leading-snug">
                       {formatLocalizedEventText(labelText, lang, currency)}
                     </div>
-                    {(choice.qualificationTag || costUsd > 0) && (
+                    {costUsd > 0 && (
                       <div className="flex items-center flex-wrap gap-1.5">
-                        {choice.qualificationTag && (
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-                              qualMet
-                                ? isDarkEvent
-                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                                  : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                : isDarkEvent
-                                ? 'bg-slate-700/80 text-slate-300'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {getQualificationLabel(choice.qualificationTag, lang)}
-                          </span>
-                        )}
-                        {costUsd > 0 && (
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono-nums ${
-                              cannotAfford
-                                ? 'bg-rose-500/20 text-rose-400'
-                                : isDarkEvent
-                                ? 'bg-amber-500/20 text-amber-300'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {formatEventCurrency(costUsd, lang, currency)}
-                            {cannotAfford ? ` · ${t('qualInsufficientFunds', lang)}` : ''}
-                          </span>
-                        )}
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono-nums ${
+                            cannotAfford
+                              ? 'bg-rose-500/20 text-rose-500'
+                              : isDarkEvent
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          {formatEventCurrency(costUsd, lang, currency)}
+                          {cannotAfford ? ` · ${t('qualInsufficientFunds', lang)}` : ''}
+                        </span>
                       </div>
                     )}
                   </div>
                   <span
-                    className={`text-xs shrink-0 ${
-                      isDarkEvent ? 'text-slate-400' : 'text-slate-400'
+                    className={`text-sm font-black shrink-0 ${
+                      isDarkEvent ? 'text-slate-300' : 'text-slate-500'
                     }`}
                   >
                     →
@@ -414,6 +439,13 @@ export const EventModal: React.FC<EventModalProps> = ({
   const classicContextVars = buildCountryContextVars(life);
   const classicTitle = interpolateLocalizedText(event.title, classicContextVars);
   const classicPrompt = interpolateLocalizedText(event.prompt, classicContextVars);
+  const classicTone: EventVisualTone = getEventVisualTone({
+    dangerCue: activeDangerCue,
+    eventTone: event.eventTone,
+    id: event.id,
+    icon: event.icon,
+    title: classicTitle,
+  });
 
   const isDarkClassic =
     activeDangerCue === 'ghost' || activeDangerCue === 'killer' || activeDangerCue === 'lethal';
@@ -427,11 +459,14 @@ export const EventModal: React.FC<EventModalProps> = ({
       data-testid="classic-event-modal"
       data-danger-cue={activeDangerCue ?? 'none'}
       data-danger-locked={isDangerLocked ? 'true' : 'false'}
+      data-event-tone={classicTone}
     >
       <div
-        className={`w-full max-w-[420px] rounded-3xl p-5 shadow-2xl animate-[floatUpFade_0.2s_ease-out_reverse] ${
+        className={`w-full max-w-[420px] rounded-3xl p-5 shadow-2xl ${
+          isShaking ? 'animate-hurt-shake' : 'animate-[floatUpFade_0.2s_ease-out_reverse]'
+        } ${
           isDarkClassic ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'
-        } ${dangerUI ? dangerUI.cardGlow : 'border border-slate-200'}`}
+        } ${getToneBorderClasses(classicTone, isDarkClassic)}`}
       >
         {dangerUI && (
           <div
@@ -459,12 +494,23 @@ export const EventModal: React.FC<EventModalProps> = ({
         <div className="flex items-start gap-3.5 mb-3.5">
           <ActionLogo name={event.icon} size={48} />
           <div className="min-w-0 flex-1">
-            <div
-              className={`text-[11px] font-semibold ${
-                isDarkClassic ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
-              {t('yearHeading', lang)} {age} · {t('chooseWisely', lang)}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div
+                className={`text-[11px] font-semibold ${
+                  isDarkClassic ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                {t('yearHeading', lang)} {age} · {t('chooseWisely', lang)}
+              </div>
+              <span
+                data-testid="event-tone-badge"
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide ${getToneBadgeClasses(
+                  classicTone,
+                  isDarkClassic
+                )}`}
+              >
+                {getToneBadgeLabel(classicTone, lang)}
+              </span>
             </div>
             <h3
               className={`text-base font-extrabold leading-snug mt-0.5 ${
@@ -481,7 +527,7 @@ export const EventModal: React.FC<EventModalProps> = ({
           className={`text-sm leading-relaxed mb-5 rounded-2xl p-3.5 border ${
             isDarkClassic
               ? 'bg-slate-800/80 border-slate-700 text-slate-200'
-              : 'bg-slate-50 border-slate-100 text-slate-700'
+              : 'bg-slate-50 border-slate-200/80 text-slate-800'
           }`}
         >
           {formatLocalizedEventText(classicPrompt, lang, currency)}
@@ -497,14 +543,19 @@ export const EventModal: React.FC<EventModalProps> = ({
                 disabled={isDangerLocked}
                 data-testid={`event-choice-${choice.id}`}
                 onClick={() => handleChoiceClick(choice.id)}
-                className={`w-full min-h-[46px] px-4 py-2.5 rounded-2xl border text-left text-sm font-semibold active:scale-[0.98] transition-all duration-200 flex items-center justify-between gap-2 disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`w-full min-h-[48px] px-4 py-3 rounded-2xl text-left text-sm font-bold active:scale-[0.98] transition-all duration-150 flex items-center justify-between gap-2 disabled:opacity-55 disabled:cursor-not-allowed ${getChoiceButtonClasses(
+                  classicTone,
                   isDarkClassic
-                    ? 'border-slate-700 bg-slate-800/90 text-slate-100 hover:border-indigo-400 hover:bg-indigo-950/70'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-emerald-500 hover:bg-emerald-50/60'
-                }`}
+                )}`}
               >
                 <span>{formatLocalizedEventText(classicChoiceLabel, lang, currency)}</span>
-                <span className="text-slate-400 text-xs shrink-0">→</span>
+                <span
+                  className={`text-sm font-black shrink-0 ${
+                    isDarkClassic ? 'text-slate-300' : 'text-slate-500'
+                  }`}
+                >
+                  →
+                </span>
               </button>
             );
           })}
@@ -513,4 +564,3 @@ export const EventModal: React.FC<EventModalProps> = ({
     </div>
   );
 };
-

@@ -778,7 +778,7 @@ export function getAvatarTierLabel(tier: AvatarLooksTier, gender: Gender): Local
     case 'ugly':
       return { en: 'Ugly', vi: 'Kém sắc' };
     case 'deformed_inhuman':
-      return { en: 'Deformed / Inhuman', vi: 'Biến dạng / Phi nhân' };
+      return { en: 'Severely Unattractive', vi: 'Rất Kém Sắc' };
   }
 }
 
@@ -903,11 +903,12 @@ export function getAvatarVisualProfile(
   let lipColor = baseSkin.lip;
 
   if (looksTier === 'deformed_inhuman') {
-    skinBase = '#b8bfa8';
-    skinShadow = '#879179';
-    skinHighlight = '#ced4c0';
-    cheekTint = '#8b7e80';
-    lipColor = '#6b5b66';
+    // Grounded, realistic human skin tone (preserves player's selected natural skin ramp, never green/corpse/alien)
+    skinBase = baseSkin.base;
+    skinShadow = baseSkin.shadow;
+    skinHighlight = baseSkin.highlight;
+    cheekTint = baseSkin.cheek;
+    lipColor = baseSkin.lip;
   } else if (looksTier === 'ugly') {
     skinShadow = baseSkin.shadow;
     cheekTint = baseSkin.cheek;
@@ -947,8 +948,8 @@ export function getAvatarVisualProfile(
     backdropFrom = '#240b24';
     backdropTo = '#4c0f24';
   } else if (looksTier === 'deformed_inhuman') {
-    backdropFrom = '#202b2a';
-    backdropTo = '#11191d';
+    backdropFrom = '#cfd6dc';
+    backdropTo = '#adb7c2';
   } else if (looksTier === 'chad_stacy') {
     backdropFrom = '#fef3c7';
     backdropTo = '#dbeafe';
@@ -1057,7 +1058,7 @@ export function getAvatarVisualProfile(
       collarSecondary,
     },
     hasLuminousAura: looksTier === 'chad_stacy' || status.isGod,
-    hasEerieBackdrop: looksTier === 'deformed_inhuman',
+    hasEerieBackdrop: false,
     hasChiseledCheekbones:
       (looksTier === 'chad_stacy' || looksTier === 'model') &&
       ageStage !== 'baby' &&
@@ -1075,7 +1076,7 @@ export function getAvatarVisualProfile(
       looksTier === 'ugly' ||
       looksTier === 'deformed_inhuman' ||
       (ageStage === 'teen' && safeLooks < 45),
-    hasSevereScarsAndLumps: looksTier === 'deformed_inhuman',
+    hasSevereScarsAndLumps: false,
     hasAsymmetricFace: looksTier === 'ugly' || looksTier === 'deformed_inhuman',
     hasPacifier: ageStage === 'baby',
     status,

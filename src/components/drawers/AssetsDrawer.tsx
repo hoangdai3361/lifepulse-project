@@ -639,7 +639,10 @@ export const AssetsPanel: React.FC<ActionDrawerProps> = ({
                 const yieldPct = asset.rentYieldPct ?? 0.075;
                 const estGrossRent = Math.round(asset.currentValue * yieldPct);
                 const renovateCost = getRenovationCost(asset);
-                const canRenovate = life.cash >= renovateCost;
+                const renovateCooldownActive =
+                  typeof asset.lastRenovatedAge === 'number' &&
+                  life.age - asset.lastRenovatedAge < 3;
+                const canRenovate = life.cash >= renovateCost && !renovateCooldownActive;
 
                 return (
                   <div

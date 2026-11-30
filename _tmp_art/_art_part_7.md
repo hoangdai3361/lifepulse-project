@@ -1,0 +1,119 @@
+---
+
+## 6. Multi-Stage Dilemma Events (`MULTI_STAGE_DILEMMA_EVENTS`) (9)
+
+### 1. `dil_exam_cheating` — The Leaked Exam Ring / Đường Dây Lộ Đề Thi Học Kỳ
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`dilemma`) | **Ages:** 14–26 | **Conditions:** In School | **Stages:** 3
+  - **Stage 1 (`s1`):** Two nights before final examinations in {city}, a well-connected classmate whispers that a private group chat has photographed the entire answer key—and offers to add you for {usd:250}. *(VI: Hai đêm trước kỳ thi cuối kỳ tại {city}, một bạn cùng lớp có quan hệ rộng tiết lộ một nhóm kín đã chụp trọn bộ đáp án — và đề nghị thêm bạn vào với giá {usd:250}.)*
+    - **Choices:** [`refuse_study_honest`] Decline firmly and rely on your own preparation (*Từ chối dứt khoát và tự ôn tập bằng thực lực*) | [`buy_answer_key`] Pay for the leaked exam booklet to guarantee a top grade (*Trả tiền mua đáp án lộ để chắc suất điểm tuyệt đối*) | [`report_anonymously`] Submit an anonymous tip to the academic integrity office (*Gửi tin báo ẩn danh tới phòng khảo thí nhà trường*)
+  - **Stage 2 (`s2_exam_audit`):** After grading, the academic board discovers six students in your row submitted identical wrong answers and summons everyone seated nearby for individual questioning. *(VI: Sau khi chấm điểm, hội đồng khảo thí phát hiện sáu thí sinh cùng dãy có đáp án sai giống hệt nhau và triệu tập toàn bộ người ngồi gần để đối chất.)*
+    - **Choices:** [`show_scratch_work`] Present your original scratch work and explain calmly (*Trình bày giấy nháp gốc và giải trình điềm tĩnh*) | [`expose_ringleader`] Provide the screenshots showing you refused the offer (*Cung cấp ảnh chụp tin nhắn chứng minh bạn đã từ chối lời mời gọi*)
+  - **Stage 2 (`s2_caught_suspicion`):** The disciplinary committee places your exam sheet beside two identical scripts and gives you one chance to respond before issuing a formal record. *(VI: Hội đồng kỷ luật đặt bài thi của bạn cạnh hai bài giống hệt và cho bạn một cơ hội giải trình trước khi lập biên bản chính thức.)*
+    - **Choices:** [`confess_and_retake`] Admit the mistake sincerely and request an oral re-examination (*Thành khẩn thừa nhận sai lầm và xin thi vấn đáp lại*) | [`deny_everything`] Insist the overlap was purely coincidence (*Khăng khăng sự trùng khớp chỉ là ngẫu nhiên*)
+  - **Stage 3 (`s3_integrity_reward`):** Your honest exam script ranks among the top percentile on the revised paper. A senior professor invites you to join an honors seminar. *(VI: Bài thi trung thực của bạn lọt nhóm điểm cao nhất trong bộ đề thay thế. Một giáo sư đầu ngành mời bạn tham gia lớp nghiên cứu danh dự.)*
+    - **Choices:** [`accept_honors_invite`] Accept the honors invitation with gratitude (*Trân trọng nhận lời mời tham gia lớp danh dự*)
+
+### 2. `dil_corporate_fraud` — Off-Book Accounting & Insider Tip / Sổ Sách Kép & Tin Nội Gián Doanh Nghiệp
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`dilemma`) | **Ages:** 21–68 | **Conditions:** Career | **Stages:** 3
+  - **Stage 1 (`s1`):** Staying late at the office in {city}, you uncover a hidden spreadsheet showing your division director inflating quarterly revenue by {usd:14000000}. Minutes later, the director quietly invites you into a conference room and offers a {usd:22000} "retention bonus" plus an advance stock tip to stay silent. *(VI: Ở lại làm muộn tại văn phòng ở {city}, bạn tình cờ phát hiện bảng tính ẩn cho thấy giám đốc bộ phận thổi phồng doanh thu quý thêm {usd:14000000}. Vài phút sau, ông ta mời bạn vào phòng họp kín và đề nghị khoản "thưởng giữ chân" {usd:22000} cùng tin nội gián cổ phiếu để giữ im lặng.)*
+    - **Choices:** [`collect_evidence_whistleblow`] Archive encrypted audit logs and prepare a regulatory report (*Sao lưu nhật ký kiểm toán mã hóa và lập hồ sơ tố giác gửi cơ quan quản lý*) | [`take_hush_bonus`] Accept the {usd:22000} payout and sign the quiet confidentiality memo (*Nhận khoản tiền {usd:22000} và ký biên bản bảo mật im lặng*) | [`refuse_and_distance`] Decline the money flatly and request an immediate department transfer (*Từ chối thẳng thừng khoản tiền và xin chuyển bộ phận ngay lập tức*)
+  - **Stage 2 (`s2_regulator_meeting`):** Financial regulators confirm your ledger evidence exposes massive investor fraud and offer formal whistleblower protection—with a statutory bounty once enforcement closes. *(VI: Cơ quan giám sát tài chính xác nhận chứng cứ sổ cái của bạn phanh phui vụ gian lận quy mô lớn và đề xuất cơ chế bảo vệ người tố cáo kèm khoản thưởng theo luật định.)*
+    - **Choices:** [`testify_formally`] Sign the protected whistleblower affidavit (*Ký bản tường trình người tố cáo được bảo vệ*)
+  - **Stage 2 (`s2_inspector_knock`):** Inspectors ask pointed questions about your unusual "retention bonus" while the director urges you over encrypted chat to deny everything. *(VI: Thanh tra đặt câu hỏi trực diện về khoản "thưởng giữ chân" bất thường trong khi vị giám đốc nhắn tin mã hóa thúc giục bạn phủ nhận tất cả.)*
+    - **Choices:** [`hide_trail`] Stick to the cover story and delete the encrypted messages (*Giữ nguyên kịch bản che giấu và xóa sạch tin nhắn mã hóa*) | [`cooperate_and_return`] Cooperate fully and forfeit the hush payment for immunity (*Hợp tác toàn diện và nộp lại khoản tiền lót tay để được miễn truy cứu*)
+
+### 3. `dil_station_briefcase` — The Unattended Briefcase / Chiếc Cặp Tiền Bỏ Quên Tại Nhà Ga
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`dilemma`) | **Ages:** 16–88 | **Conditions:** None | **Stages:** 3
+  - **Stage 1 (`s1`):** Waiting for the last evening train at {station}, you notice an unlatched leather briefcase resting alone on the far bench. Inside sit crisp bundled banknotes totaling roughly {usd:14000} alongside a child’s hospital billing folder. *(VI: Đợi chuyến tàu cuối ngày tại {station}, bạn thấy một chiếc cặp da mở hé nằm lẻ loi trên băng ghế cuối. Bên trong là nhiều xấp tiền mặt ước tính khoảng {usd:14000} đặt cạnh tập hồ sơ viện phí của một em nhỏ.)*
+    - **Choices:** [`wait_for_owner`] Keep watch beside the bench and check the hospital folder for a contact number (*Ngồi trông chiếc cặp và tìm số điện thoại liên hệ trên hồ sơ viện phí*) | [`turn_in_station_police`] Carry the briefcase directly to the {police} lost-and-found desk (*Mang thẳng chiếc cặp giao cho bàn trực {police} tại nhà ga*) | [`walk_away_with_cash`] Snap the briefcase shut and walk briskly toward the taxi exit (*Đóng khóa chiếc cặp và bước nhanh ra phía cửa đón taxi*)
+  - **Stage 2 (`s2_owner_returns`):** After verifying the patient name on the folder, the man breaks down in relief—explaining the money was his family’s entire surgical deposit—and presses {usd:1200} into your hand in gratitude. *(VI: Sau khi xác nhận đúng tên bệnh nhi trong hồ sơ, người đàn ông bật khóc nhẹ nhõm — cho biết đó là toàn bộ tiền phẫu thuật của gia đình — và gửi bạn {usd:1200} để cảm tạ.)*
+    - **Choices:** [`decline_keep_surgery_fund`] Refuse the cash gently so every dollar goes toward the surgery (*Nhẹ nhàng từ chối để gia đình giữ trọn vẹn tiền phẫu thuật cho cháu bé*) | [`accept_finder_gift`] Accept a modest {usd:500} token and wish the child a full recovery (*Nhận tượng trưng {usd:500} và chúc em nhỏ phẫu thuật thành công*)
+  - **Stage 2 (`s2_turnstile_check`):** Overhead platform cameras swivel softly as you near the exit gate. You can still return the briefcase or slip into the crowded street. *(VI: Camera nhà ga hướng về phía cổng ra. Bạn vẫn còn cơ hội hoàn trả chiếc cặp hoặc hòa vào dòng người ngoài phố.)*
+    - **Choices:** [`slip_out_keep_cash`] Blend into the crowd and keep the {usd:14000} (*Lẫn vào đám đông và giữ trọn {usd:14000}*) | [`turn_back_deliver`] Stop, turn around, and hand the briefcase straight to the guard (*Dừng lại, quay ngược vào trong và trao nguyên vẹn chiếc cặp cho bảo vệ*)
+
+### 4. `dil_hit_and_run` — Midnight Hit-and-Run Witness / Nhân Chứng Vụ Tai Nạn Bỏ Chạy Nửa Đêm
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`dilemma`) | **Ages:** 16–86 | **Conditions:** None | **Stages:** 3
+  - **Stage 1 (`s1`):** On a rain-slick avenue in {city}, a silver luxury coupe clips an evening cyclist at high speed and accelerates away without braking. You clearly read the license plate as the cyclist lies motionless beside the curb. *(VI: Trên đại lộ trơn mưa ở {city}, một chiếc coupe sang màu bạc tông mạnh vào người đi xe đạp rồi nhấn ga bỏ chạy. Bạn kịp đọc rõ biển số xe trong khi nạn nhân nằm bất động bên lề đường.)*
+    - **Choices:** [`render_aid_call_ems`] Rush to render first aid, shield traffic, and call an ambulance (*Lao tới sơ cứu, cảnh báo xe cộ và gọi cấp cứu ngay lập tức*) | [`call_anonymous_leave`] Call emergency services anonymously from the sidewalk and walk away (*Gọi cấp cứu ẩn danh từ vỉa hè rồi lặng lẽ rời đi*)
+  - **Stage 2 (`s2_fixer_bribe`):** The fixer lowers his voice: the driver is a prominent heir in {city} and offers {usd:12000} cash right now if you "misremember" the license plate when {police} take your statement. *(VI: Người môi giới hạ giọng: người cầm lái là con trai một gia thế lớn tại {city}, sẵn sàng trả ngay {usd:12000} tiền mặt nếu bạn "nhớ nhầm" biển số khi làm việc với {police}.)*
+    - **Choices:** [`refuse_bribe_testify`] Reject the bribe coldly and give {police} the exact plate and fixer’s description (*Từ chối thẳng thừng tiền hối lộ và khai chính xác biển số cùng người môi giới cho {police}*) | [`accept_hush_money`] Take the {usd:12000} envelope and claim the rain obscured the plate (*Nhận phong bì {usd:12000} và khai trời mưa không nhìn rõ biển số*)
+  - **Stage 3 (`s3_justice_served`):** The surviving cyclist—a gifted robotics engineer—recovers fully in the ward and thanks you personally for saving both their life and justice. *(VI: Người đi xe đạp sống sót — vốn là một kỹ sư robot tài năng — bình phục hoàn toàn và đích thân cảm ơn bạn vì đã cứu mạng lẫn bảo vệ công lý.)*
+    - **Choices:** [`wish_recovery`] Wish them a full recovery and decline publicity (*Chúc họ sớm bình phục hoàn toàn và từ chối phô trương*)
+
+### 5. `dil_estranged_relative` — The Estranged Relative’s Plea / Lời Cầu Cứu Từ Người Họ Hàng Xa Cách
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`dilemma`) | **Ages:** 20–84 | **Conditions:** None | **Stages:** 3
+  - **Stage 1 (`s1`):** An estranged cousin you have not spoken to in eight years shows up unannounced at your doorstep in {city}, pleading for an urgent {usd:3500} loan to cover emergency clinic bills. *(VI: Một người anh em họ đã tám năm không liên lạc bất ngờ tìm tới tận cửa nhà bạn ở {city}, khẩn thiết vay gấp {usd:3500} để chi trả viện phí cấp cứu.)*
+    - **Choices:** [`verify_hospital_bill`] Ask calmly to review the clinic invoice before transferring anything (*Bình tĩnh đề nghị xem hóa đơn bệnh viện trước khi chuyển tiền*) | [`lend_blindly`] Transfer {usd:3500} immediately out of family loyalty (*Chuyển ngay {usd:3500} vì tình nghĩa gia đình*) | [`refuse_firmly`] Express sympathy yet maintain firm financial boundaries (*Bày tỏ sự cảm thông nhưng giữ vững ranh giới tài chính*)
+  - **Stage 2 (`s2_truth_revealed`):** With the full truth on the table, your cousin sits with head bowed waiting for your decision. *(VI: Khi toàn bộ sự thật đã rõ ràng, người họ hàng cúi đầu chờ quyết định của bạn.)*
+    - **Choices:** [`pay_clinic_directly`] Pay the {usd:1600} clinic invoice directly and connect them with legal aid (*Thanh toán trực tiếp {usd:1600} viện phí và giới thiệu tư vấn pháp lý*) | [`decline_after_deception`] Decline financial aid due to the initial dishonesty (*Từ chối hỗ trợ tài chính vì đã thiếu trung thực ngay từ đầu*)
+
+### 6. `arc_robber_revenge` — A Familiar Silhouette Returns / Bóng Dáng Kẻ Cướp Năm Xưa Quay Trở Lại
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`arc_followup`) | **Ages:** 17–95 | **Conditions:** Follow-up Arc | **Danger:** `crime` | **Stages:** 3
+  - **Stage 1 (`s1`):** Years after escaping that late-night alley encounter in {district}, you freeze at a crosswalk: the exact same scarred mugger locks eyes with you from across the street and mutters to an accomplice as they cross toward your side. *(VI: Nhiều năm sau lần thoát khỏi vụ cướp đêm ở {district}, bạn khựng lại tại vạch sang đường: chính tên cướp có vết sẹo năm xưa vừa nhìn chằm chằm vào bạn từ bên kia đường và ra hiệu cho đồng bọn băng sang.)*
+    - **Choices:** [`enter_busy_store_call`] Step straight into a busy pharmacy and quietly alert {police} (*Bước thẳng vào hiệu thuốc đông người và âm thầm báo {police}*) | [`confront_in_alley`] Stand your ground firmly on the brightly lit avenue (*Đứng vững tại chỗ ngay trên đại lộ sáng đèn*)
+  - **Stage 2 (`s2_final_arrest`):** {police} place the repeat offender in handcuffs permanently, closing the open file from years ago. *(VI: {police} còng tay đối tượng tái phạm nguy hiểm, khép lại vĩnh viễn hồ sơ vụ cướp từ nhiều năm trước.)*
+    - **Choices:** [`close_revenge_arc`] Confirm your prior statement and put the threat behind you forever (*Xác nhận lại hồ sơ cũ và khép lại mối đe dọa vĩnh viễn*)
+
+### 7. `arc_cursed_antique` — The Escalating Antique Curse / Lời Nguyền Cổ Vật Trỗi Dậy
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`arc_followup`) | **Ages:** 17–95 | **Conditions:** Follow-up Arc | **Danger:** `ghost` | **Stages:** 3
+  - **Stage 1 (`s1`):** Years after keeping the antique ring from the sealed lacquer box, hairline fractures of pale frost crawl across your bedroom ceiling every night at midnight. Every lightbulb shatters when you wake. *(VI: Nhiều năm sau khi giữ lại chiếc nhẫn cổ từ hộp sơn mài niêm phong, những vết sương giá mỏng lan khắp trần phòng ngủ mỗi nửa đêm. Bóng đèn liên tục nổ vỡ mỗi khi bạn giật mình tỉnh dậy.)*
+    - **Choices:** [`hire_master_exorcist`] Summon a senior {exorcist} to perform a permanent sealing rite (*Mời bậc cao nhân {exorcist} tiến hành lễ phong ấn vĩnh viễn*) | [`melt_down_ring`] Cast the cursed ring into a furnace to break the tether yourself (*Tự nung chảy chiếc nhẫn nguyền rủa để cắt đứt liên kết*) | [`mutant_devour_curse`] Absorb the lingering spectral energy into your Mutant core (*Hấp thụ toàn bộ linh khí nguyền rủa vào lõi Dị nhân*)
+
+### 8. `arc_stranger_repayment` — An Unexpected Debt Repaid / Ân Nghĩa Năm Xưa Được Đền Đáp
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`arc_followup`) | **Ages:** 18–95 | **Conditions:** Follow-up Arc | **Stages:** 2
+  - **Stage 1 (`s1`):** A polite formal invitation arrives from a thriving venture founder in {city}. At a quiet tea room, you immediately recognize the person whose family crisis you helped resolve years ago. *(VI: Một tấm thiệp mời trang trọng được gửi từ nhà sáng lập một quỹ đầu tư thành đạt tại {city}. Tại phòng trà yên tĩnh, bạn nhận ra ngay người mà bạn từng giúp đỡ lúc hoạn nạn nhiều năm trước.)*
+    - **Choices:** [`listen_warmly`] Sit down warmly and catch up on how their family is doing (*Ngồi trò chuyện ấm áp và hỏi thăm tình hình gia đình họ*)
+  - **Stage 2 (`s2_gratitude_choice`):** They slide a clean legal dividend check worth {usd:28000} across the table alongside an open executive mentorship offer. *(VI: Họ trang trọng đặt trước mặt bạn tấm séc cổ tức hợp pháp trị giá {usd:28000} cùng lời mời cố vấn sự nghiệp dài hạn.)*
+    - **Choices:** [`accept_venture_payout`] Accept the {usd:28000} gratitude payout with sincere thanks (*Trân trọng nhận khoản tri ân {usd:28000}*) | [`accept_mentorship_network`] Request a modest gift and deep executive mentorship instead (*Nhận món quà nhỏ và chọn chương trình cố vấn chiến lược chuyên sâu*)
+
+### 9. `arc_cold_case_inquiry` — The Reopened Cold-Case Inquiry / Lật Lại Hồ Sơ Điều Tra Năm Cũ
+- **Pool:** `src/data/multiStageEvents.ts` · Legacy / Multi-Stage Dilemma (`arc_followup`) | **Ages:** 18–95 | **Conditions:** Follow-up Arc | **Stages:** 2
+  - **Stage 1 (`s1`):** Two plainclothes investigators from {police} arrive politely at your door holding newly decrypted financial and CCTV records tied to an unethical decision you made years ago. *(VI: Hai điều tra viên mặc thường phục của {police} lịch sự tìm đến nhà bạn, mang theo dữ liệu tài chính và camera mới giải mã liên quan đến quyết định sai lệch của bạn nhiều năm trước.)*
+    - **Choices:** [`hire_counsel_settle`] Retain senior legal counsel to negotiate a civil restitution settlement (*Thuê luật sư cao cấp đàm phán bồi thường dân sự khép hồ sơ*) | [`deny_without_lawyer`] Deny recollection without paying for counsel (*Phủ nhận ký ức mà không thuê luật sư bảo vệ*)
+  - **Stage 2 (`s2_indictment`):** A district prosecutor files formal obstruction and illicit-gain charges stemming from the reopened cold case. *(VI: Viện kiểm sát lập cáo trạng chính thức về hành vi che giấu và thu lợi bất chính từ hồ sơ vừa được lật lại.)*
+    - **Choices:** [`enter_courtroom_trial`] Prepare your defense for the courtroom hearing (*Chuẩn bị bào chữa cho phiên xét xử tại tòa án*)
+
+---
+
+## 7. Mutant Dormant Events (`MUTANT_DORMANT_EVENTS`) (8)
+
+### 1. `mut_dormant_mri_anomaly` — Unexplained Pediatric Scan Anomaly / Bất Thường Trong Bản Chụp Y Tế Nhi Khoa
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 1–16 | **Conditions:** None | **Stages:** 1
+- **Prompt:** During a routine hospital checkup, the electroencephalogram spiked off the chart and overloaded two monitor leads. The attending physician quietly asked your parents to sign a referral to a federal genetics clinic. *(VI: Trong buổi khám sức khỏe định kỳ, máy đo điện não đồ tăng vọt vượt thang đo và làm chập hai đầu cảm biến. Bác sĩ trực lặng lẽ đề nghị cha mẹ bạn ký giấy chuyển viện tới viện di truyền liên bang.)*
+- **Choices:** [`decline_transfer`] Have your parents decline and leave quietly (*Nhờ cha mẹ từ chối và lặng lẽ rời bệnh viện*) | [`submit_bloodwork`] Submit to private follow-up bloodwork (*Chấp nhận xét nghiệm máu chuyên sâu bí mật*)
+
+### 2. `mut_dormant_power_surge` — Localized Grid Fluctuation / Biến Động Lưới Điện Cục Bộ
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 2–16 | **Conditions:** None | **Stages:** 1
+- **Prompt:** While you suffered a high fever at night, every fluorescent bulb on your street flickered in unison and the temperature in your bedroom plunged ten degrees below ambient. *(VI: Trong một đêm bạn sốt cao, toàn bộ đèn huỳnh quang dọc khu phố đồng loạt nhấp nháy còn nhiệt độ trong phòng ngủ giảm sâu đột ngột mười độ.)*
+- **Choices:** [`breathe_control`] Focus on slow breathing until the tremor subsides (*Tập trung điều hòa nhịp thở cho tới khi dịu lại*) | [`let_it_vent`] Let the biological pressure discharge into the room (*Để luồng áp suất sinh học tự giải phóng ra xung quanh*)
+
+### 3. `mut_dormant_school_screening` — Mandatory School Biometric Screening / Đợt Sàng Lọc Sinh Trắc Học Bắt Buộc Tại Trường
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 6–16 | **Conditions:** None | **Stages:** 1
+- **Prompt:** Unmarked ministry vans arrived at your school conducting "public health biometric scans." When the optical scanner hovered near your temple, its diagnostic LED flashed amber. *(VI: Những chiếc xe chuyên dụng không biển hiệu của bộ y tế xuất hiện tại trường tiến hành "sàng lọc sinh trắc học cộng đồng". Khi máy quét đưa gần thái dương bạn, đèn chẩn đoán chuyển vàng.)*
+- **Choices:** [`feign_nausea`] Feign sudden dizziness to cut the scan short (*Giả vờ chóng mặt đột ngột để ngắt quá trình quét*) | [`endure_scan`] Sit motionless and endure the full calibration (*Ngồi bất động chịu đựng toàn bộ chu trình đo*)
+
+### 4. `mut_dormant_parents_fear` — Whispered Conversation Behind Closed Doors / Cuộc Đối Thoại Thì Thầm Sau Cánh Cửa Đóng Kín
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 5–16 | **Conditions:** None | **Stages:** 1
+- **Prompt:** Late at night you overheard your parents arguing softly over printed news clippings about "Containment Facilities" and whether keeping you at home puts the neighborhood in danger. *(VI: Nửa đêm, bạn tình cờ nghe thấy cha mẹ tranh luận nhỏ giọng bên những mẩu tin in về "Cơ sở Phong tỏa" và băn khoăn liệu giữ bạn ở nhà có gây nguy hiểm hay không.)*
+- **Choices:** [`reassure_parents`] Step in calmly and promise to stay disciplined (*Bước vào bình tĩnh và cam kết sẽ tự kiềm chế bản thân*) | [`withdraw_silently`] Retreat to your room and guard your thoughts (*Lặng lẽ quay về phòng và khép kín nội tâm*)
+
+### 5. `mut_dormant_metal_compass` — Science Lab Instrument Interference / Nhiễu Loạn Thiết Bị Phòng Thí Nghiệm
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 4–15 | **Conditions:** None | **Stages:** 1
+- **Prompt:** During science class, every magnetic compass and digital scale within three meters of your desk drifted unpredictably whenever your pulse accelerated. *(VI: Trong tiết thực hành khoa học, mọi la bàn từ tính và cân điện tử trong bán kính ba mét quanh bàn bạn đều dao động bất thường mỗi khi nhịp tim bạn tăng.)*
+- **Choices:** [`mask_effect`] Step back from the bench and stay inconspicuous (*Lùi khỏi bàn thí nghiệm để tránh bị chú ý*) | [`test_threshold`] Subtly push the interference to measure its range (*Thử đẩy nhẹ mức nhiễu để đo phạm vi ảnh hưởng*)
+
+### 6. `mut_dormant_sleep_tremor` — Nocturnal Neural Resonance / Cộng Hưởng Thần Kinh Về Đêm
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 3–16 | **Conditions:** None | **Stages:** 1
+- **Prompt:** For a week straight, vivid low-frequency hums woke you at 3:00 AM, accompanied by faint static discharge across your fingertips and mild nosebleeds. *(VI: Suốt một tuần liền, những âm thanh tần số thấp đánh thức bạn lúc 3 giờ sáng, kèm theo tia tĩnh điện mờ ở đầu ngón tay và chảy máu cam nhẹ.)*
+- **Choices:** [`cold_compress`] Apply cold compresses and ground your nervous system (*Chườm lạnh và tập bài tập ổn định hệ thần kinh*) | [`trace_frequency`] Listen closely to the resonance until dawn (*Lắng nghe tần số cộng hưởng cho tới bình minh*)
+
+### 7. `mut_dormant_neighborhood_watchers` — Unmarked Sedan Near the Bus Stop / Chiếc Xe Không Biển Đỗ Gần Trạm Xe Buýt
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 7–16 | **Conditions:** None | **Stages:** 1
+- **Prompt:** Three days in a row, a matte-gray sedan with tinted glass and a roof-mounted thermal dish parked across from your walk home from school. *(VI: Ba ngày liên tiếp, một chiếc sedan màu xám mờ dán kính tối màu gắn ăng-ten cảm biến nhiệt đỗ đối diện tuyến đường đi học về của bạn.)*
+- **Choices:** [`alter_route`] Change routes through crowded transit corridors (*Đổi lộ trình qua các khu vực giao thông đông người*) | [`stare_back`] Memorize the license plate and maintain composure (*Ghi nhớ biển số xe và giữ thái độ bình thản*)
+
+### 8. `mut_dormant_clinic_suppressant` — Experimental Stabilizer Prescription / Đơn Thuốc Ổn Định Di Truyền Thử Nghiệm
+- **Pool:** `src/data/mutant.ts` · Special Mode (Mutant Dormant) (`mutant`) | **Ages:** 8–16 | **Conditions:** None | **Stages:** 1
+- **Prompt:** A sympathetic family doctor offered an off-label neuro-stabilizer designed to keep latent mutant markers invisible on standard hospital blood panels. *(VI: Một bác sĩ gia đình đáng tin cậy đề nghị loại thuốc ổn định thần kinh ngoài danh mục nhằm che giấu dấu ấn đột biến tiềm ẩn trên xét nghiệm máu thông thường.)*
+- **Choices:** [`take_course`] Take the measured stabilizer course (*Sử dụng liệu trình ổn định theo đúng liều lượng*) | [`refuse_drugs`] Refuse chemical suppression and adapt naturally (*Từ chối ức chế hóa học và tự thích nghi tự nhiên*)
+

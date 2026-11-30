@@ -42,15 +42,19 @@ import { ENCOUNTER_MULTI_STAGE_EVENTS } from '../data/encounterEvents';
 import { MULTI_STAGE_DILEMMA_EVENTS } from '../data/multiStageEvents';
 import { MUTANT_AWAKENED_EVENTS, MUTANT_DORMANT_EVENTS } from '../data/mutant';
 import {
+  playDamageOuchSfx,
   playDangerCrimeSfx,
   playDangerGhostSfx,
   playDangerKillerSfx,
+  playDisappointedSfx,
   playEncounterAlertSfx,
   soundEngine,
 } from '../utils/sound';
 import {
   buildCountryContextVars,
   computeEffectiveOutcomeWeight,
+  detectEventOutcomeFeedback,
+  getEventVisualTone,
   getMultiStageEventTriggerProbability,
   getSpecialEncounterTriggerProbability,
   getVisibleNodeChoices,
@@ -60,12 +64,15 @@ import {
   isSpecialEncounterCategory,
 } from './multiStageEventEngine';
 import {
+  ADMIN_CREATOR_CODE,
   ALL_MULTI_STAGE_EVENTS,
+  APPEARANCE_EVENTS,
   ageUpOneYear,
   applyForCareerTrack,
   applyLongevityBiohacking,
   applyStatDelta,
   begParentsToStay,
+  buildRandomNewLifeConfig,
   canBegParentsToStay,
   chooseAge18Homeless,
   createActiveMultiStageEvent,
@@ -73,9 +80,14 @@ import {
   getActiveSchoolBand,
   getBegParentsToStayChance,
   getMultiStageEventById,
+  isValidAdminCreatorCode,
+  LOOKS_WEIGHTS,
   pickOrdinaryMultiStageEventForAge,
   postponeAge18Exam,
   resolveMultiStageChoice,
+  rollRandomFamilyDynamic,
+  rollRandomLooks,
+  rollRandomStartingOrigin,
   SCHOOL_LIFE_EVENTS,
   treatMedicalInjury,
   askParentForMoney,
@@ -259,6 +271,7 @@ import {
   resolveEventChoice,
   resolvePostGradVisa,
   rigCareerFastTrack,
+  sellAsset,
   siphonTaxFunds,
   // Suite L Sports, Influencer & Country Pricing Exports
   PRO_SPORTS,
@@ -664,12 +677,12 @@ test('rentable real estate supports live_in/rent_out toggle, rental income, reno
   const rentLog = agedRent.logs.find((entry) => entry.icon === 'rentToggle' && typeof entry.amountUsd === 'number');
   assert.ok(rentLog && (rentLog.amountUsd ?? 0) > 0, 'Rented property should log positive net rent income');
 
-  // Renovate increases value by +18% and rentYieldPct by +1.2%
+  // Renovate increases value by +8% and rentYieldPct by +1.2%
   const beforeRenovate = agedRent.assets[0];
   const cost = getRenovationCost(beforeRenovate);
   assert.ok(cost >= 3500);
   const renovated = renovateProperty(agedRent, beforeRenovate.uid).life;
-  assert.equal(renovated.assets[0].currentValue, Math.round(beforeRenovate.currentValue * 1.18));
+  assert.equal(renovated.assets[0].currentValue, Math.round(beforeRenovate.currentValue * 1.08));
   assert.ok((renovated.assets[0].rentYieldPct ?? 0) > (beforeRenovate.rentYieldPct ?? 0));
 
   // Lease renewal landlord event (+10% rent yield)
@@ -4267,8 +4280,8 @@ test('Suite I3: Age 18 two-stage milestone pop-up, beg-parents approval scaling,
   const highRelLife = withParentRel(turn18.life, 100);
   const midRelLife = withParentRel(turn18.life, 50);
   const lowRelLife = withParentRel(turn18.life, 10);
-  assert.equal(getBegParentsToStayChance(highRelLife), 0.95);
-  assert.equal(getBegParentsToStayChance(midRelLife), 0.5);
+  assert.equal(getBegParentsToStayChance(highRelLife), 0.97);
+  assert.equal(getBegParentsToStayChance(midRelLife), 0.58);
   assert.ok(getBegParentsToStayChance(lowRelLife) < getBegParentsToStayChance(midRelLife));
   assert.ok(getBegParentsToStayChance(midRelLife) < getBegParentsToStayChance(highRelLife));
 
@@ -4346,7 +4359,7 @@ test('Suite J1: 26 School & Family multi-stage trees + delayed arcs have complet
   const coreSchool = SCHOOL_LIFE_EVENTS.filter((e) => !e.isFollowUpArc);
   const coreFamily = FAMILY_LIFE_EVENTS.filter((e) => !e.isFollowUpArc);
   assert.equal(coreSchool.length, 13, 'Expected 13 core School Life multi-stage trees');
-  assert.equal(coreFamily.length, 13, 'Expected 13 core Family Life multi-stage trees');
+  assert.equal(coreFamily.length, 17, 'Expected 17 core Family Life multi-stage trees (13 base + 4 family-dynamic childhood trees)');
   assert.ok(SCHOOL_LIFE_EVENTS.some((e) => e.id === 'arc_internship_referral' && e.isFollowUpArc));
   assert.ok(FAMILY_LIFE_EVENTS.some((e) => e.id === 'arc_relative_bailout_payback' && e.isFollowUpArc));
   assert.ok(FAMILY_LIFE_EVENTS.some((e) => e.id === 'arc_teen_dream_outcome' && e.isFollowUpArc));
@@ -6471,9 +6484,10 @@ test('Suite U: PlayerAvatar 6-tier looks boundaries, 7 age brackets, gender/stat
       assert.equal(p.tierLabel.en, 'Ugly');
     } else {
       assert.equal(p.looksTier, 'deformed_inhuman');
-      assert.equal(p.hasEerieBackdrop, true);
-      assert.equal(p.hasSevereScarsAndLumps, true);
-      assert.equal(p.tierLabel.en, 'Deformed / Inhuman');
+      assert.equal(p.hasEerieBackdrop, false);
+      assert.equal(p.hasSevereScarsAndLumps, false);
+      assert.equal(p.tierLabel.en, 'Severely Unattractive');
+      assert.equal(p.tierLabel.vi, 'Rất Kém Sắc');
     }
   }
 
@@ -7150,6 +7164,593 @@ test('Suite Z: 95% rental looks nerf with carryover, -10 homeless stat penalty, 
   assert.equal(retiredModel.lostModelJob, false);
   assert.equal(retiredModel.life.career?.retired, true);
 });
+
+test('Regression: Company buyout immediate sell never yields profit across all 8 listings and enforces 1 buyout/year + 3-year holding period', () => {
+  let adult = createNewLife({ ...baseConfig, familyBackground: 'wealthy' }, () => 0.5);
+  for (let i = 0; i < 25; i++) adult = ageUpOneYear(adult, () => 0.95).life;
+
+  assert.equal(COMPANIES_FOR_SALE.length, 8);
+
+  for (const cred of [50, 64, 95]) {
+    for (const listing of COMPANIES_FOR_SALE) {
+      const startCash = listing.askingPriceUsd + 500_000_000;
+      const buyer: LifeState = { ...adult, cash: startCash, personalCredibility: cred };
+      const bought = buyoutExistingCompany(buyer, listing.id);
+      assert.equal(bought.tone, 'milestone', `Buyout should succeed for ${listing.id}`);
+      assert.ok(bought.life.company, `Bought company must exist for ${listing.id}`);
+
+      // Immediate resale suffers -35% fire-sale penalty + 20% capital gains tax
+      const sold = ceoSellCompanyOutright(bought.life);
+      const resaleProceeds = sold.life.cash - bought.life.cash;
+      assert.ok(
+        resaleProceeds < listing.askingPriceUsd,
+        `Instant buyout-and-sell for ${listing.id} (cred=${cred}) must not profit: proceeds=${resaleProceeds}, ask=${listing.askingPriceUsd}`
+      );
+      assert.ok(
+        sold.life.cash < startCash,
+        `Net cash after buyout+sell for ${listing.id} must be strictly lower than startCash`
+      );
+    }
+  }
+
+  // Second buyout in the same calendar year must be blocked
+  const firstListing = COMPANIES_FOR_SALE[0];
+  const richBuyer: LifeState = { ...adult, cash: 50_000_000_000 };
+  const firstBuy = buyoutExistingCompany(richBuyer, firstListing.id);
+  assert.equal(firstBuy.tone, 'milestone');
+  const afterSell = ceoSellCompanyOutright(firstBuy.life).life;
+  const secondSameYear = buyoutExistingCompany(afterSell, COMPANIES_FOR_SALE[1].id);
+  assert.equal(secondSameYear.tone, 'negative', 'Second buyout in the same calendar year must be blocked');
+  assert.equal(secondSameYear.life.company, null);
+
+  // Aging 3+ years removes the -35% early fire-sale discount
+  const held3Years: LifeState = {
+    ...firstBuy.life,
+    age: firstBuy.life.age + 3,
+  };
+  const immediateProceeds = ceoSellCompanyOutright(firstBuy.life).life.cash - firstBuy.life.cash;
+  const held3YearsProceeds = ceoSellCompanyOutright(held3Years).life.cash - held3Years.cash;
+  assert.ok(
+    held3YearsProceeds > immediateProceeds,
+    'Holding a company for 3+ years must earn higher exit proceeds than early fire-sale'
+  );
+});
+
+test('Regression: Property renovation-flip never yields instant profit, enforces 3-year per-property cooldown, and applies 6% closing fee', () => {
+  let adult = createNewLife({ ...baseConfig, familyBackground: 'wealthy' }, () => 0.5);
+  for (let i = 0; i < 22; i++) adult = ageUpOneYear(adult, () => 0.95).life;
+  adult = { ...adult, cash: 2_000_000 };
+
+  const bought = buyAsset(adult, 'studio_apt').life;
+  const prop = bought.assets[0];
+  assert.ok(prop && prop.category === 'realestate');
+
+  // Selling without renovating vs renovating and immediately selling
+  const sellWithoutRenovateCash = sellAsset(bought, prop.uid).life.cash;
+  assert.equal(
+    sellWithoutRenovateCash,
+    bought.cash + Math.round(prop.currentValue * 0.94),
+    'Real estate sale must deduct 6% broker & closing fee'
+  );
+
+  const reno1 = renovateProperty(bought, prop.uid);
+  assert.equal(reno1.tone, 'positive');
+  assert.equal(reno1.life.assets[0].lastRenovatedAge, bought.age);
+  assert.equal(reno1.life.assets[0].currentValue, Math.round(prop.currentValue * 1.08));
+
+  const sellAfterRenovateCash = sellAsset(reno1.life, prop.uid).life.cash;
+  assert.ok(
+    sellAfterRenovateCash < sellWithoutRenovateCash,
+    'Renovating and immediately flipping a property must not produce instant net profit'
+  );
+  assert.ok(
+    sellAfterRenovateCash < adult.cash,
+    'Buying, renovating, and immediately selling a property must not exceed starting cash'
+  );
+
+  // Renovating the same property again in the same year (or within 3 years) is blocked
+  const renoSameYear = renovateProperty(reno1.life, prop.uid);
+  assert.equal(renoSameYear.tone, 'negative', 'Repeat renovation in the same year must be blocked');
+  assert.equal(renoSameYear.life.cash, reno1.life.cash);
+
+  const twoYearsLater: LifeState = { ...reno1.life, age: reno1.life.age + 2 };
+  const renoYear2 = renovateProperty(twoYearsLater, prop.uid);
+  assert.equal(renoYear2.tone, 'negative', 'Repeat renovation after only 2 years must still be blocked');
+
+  const threeYearsLater: LifeState = { ...reno1.life, age: reno1.life.age + 3 };
+  const renoYear3 = renovateProperty(threeYearsLater, prop.uid);
+  assert.equal(renoYear3.tone, 'positive', 'Renovation must be allowed again after 3 years');
+});
+
+test('Regression: Mutant Bullet Hell auto-resolve wave rewards are capped at 1 per calendar year and reset on Age Up', () => {
+  let mutant = createNewLife({ ...baseConfig, familyBackground: 'wealthy' }, () => 0.5);
+  for (let i = 0; i < 18; i++) mutant = ageUpOneYear(mutant, () => 0.95).life;
+  mutant = {
+    ...mutant,
+    isMutant: true,
+    mutant: {
+      archetype: 'omega_plasma',
+      power: 500_000,
+      threatLevel: 20,
+      destroyedCities: [],
+      militaryWavesDefeated: 1,
+      containmentCaptured: false,
+      containmentYears: 0,
+      rivalsDefeated: 0,
+      robotsDestroyed: 0,
+      activeRivals: [],
+      clearedBulletHellTiers: [1],
+      awakened: true,
+      awakeningAge: 13,
+      awakenedAtAge: 13,
+    },
+  };
+
+  // First auto-resolve victory in the year grants rewards
+  const firstAuto = resolveBulletHellOutcome(mutant, 1, 'victory', {
+    manualClear: false,
+    rng: () => 0.5,
+  });
+  assert.equal(firstAuto.tone, 'milestone');
+  assert.ok(firstAuto.life.cash > mutant.cash, 'First auto-resolve victory should grant salvage cash');
+  assert.ok(firstAuto.life.mutant!.power > mutant.mutant!.power, 'First auto-resolve victory should grant power');
+
+  // Second auto-resolve in the same year is blocked with zero rewards
+  const secondAuto = resolveBulletHellOutcome(firstAuto.life, 1, 'victory', {
+    manualClear: false,
+    rng: () => 0.5,
+  });
+  assert.equal(secondAuto.tone, 'negative', 'Second same-year auto-resolve must be blocked');
+  assert.equal(secondAuto.life.cash, firstAuto.life.cash);
+  assert.equal(secondAuto.life.mutant!.power, firstAuto.life.mutant!.power);
+
+  // Aging up resets yearlyActionCounts so auto-resolve works again next year
+  const nextYear = ageUpOneYear(firstAuto.life, () => 0.95).life;
+  const nextYearAuto = resolveBulletHellOutcome(nextYear, 1, 'victory', {
+    manualClear: false,
+    rng: () => 0.5,
+  });
+  assert.equal(nextYearAuto.tone, 'milestone', 'Auto-resolve must unlock again after aging up');
+  assert.ok(nextYearAuto.life.cash > nextYear.cash);
+});
+
+test('Regression: chain_crypto_bro_2, cultural_tra_chanh_pitch, and var_food_truck_pitch contain valid uncorrupted Vietnamese {usd:...} tokens', () => {
+  const crypto2 = LIFE_EVENTS.find((e) => e.id === 'chain_crypto_bro_2');
+  assert.ok(crypto2, 'chain_crypto_bro_2 must exist');
+  const nftChoice = crypto2.choices.find((c) => c.id === 'double_down_nft');
+  assert.ok(nftChoice, 'double_down_nft choice must exist');
+  assert.ok(nftChoice.label.en.includes('{usd:5000}'));
+  assert.ok(nftChoice.label.vi.includes('{usd:5000}'));
+  assert.ok(!nftChoice.label.vi.includes('{usd:5000000000}'));
+  assert.ok(!/\{usd:\d+\}[A-Za-zÀ-ỹ]/u.test(nftChoice.label.vi), 'Vietnamese token must have space after closing brace');
+
+  const traChanh = LIFE_EVENTS.find((e) => e.id === 'cultural_tra_chanh_pitch');
+  assert.ok(traChanh, 'cultural_tra_chanh_pitch must exist');
+  assert.ok(traChanh.prompt.vi.includes('{usd:1500}'));
+  assert.ok(!traChanh.prompt.vi.includes('{usd:1500000000}'));
+  assert.ok(!/\{usd:\d+\}[A-Za-zÀ-ỹ]/u.test(traChanh.prompt.vi), 'Vietnamese token must have space after closing brace');
+
+  const foodTruck = LIFE_EVENTS.find((e) => e.id === 'var_food_truck_pitch');
+  assert.ok(foodTruck, 'var_food_truck_pitch must exist');
+  assert.ok(foodTruck.prompt.en.includes('{usd:2000}'));
+  assert.ok(foodTruck.prompt.vi.includes('{usd:2000}'));
+  assert.ok(!foodTruck.prompt.vi.includes('{usd:2000000000}'));
+  assert.ok(!/\{usd:\d+\}[A-Za-zÀ-ỹ]/u.test(foodTruck.prompt.vi), 'Vietnamese token must have space after closing brace');
+});
+
+test('Suite AA: Admin-Locked Creator code, exact LOOKS_WEIGHTS[0..100] monotonic inequalities, weighted origin/family rollers, and grounded < 10 human avatar', () => {
+  // 1. Admin unlock code validation
+  assert.equal(ADMIN_CREATOR_CODE, 'hoangdainguloz69');
+  assert.equal(isValidAdminCreatorCode('hoangdainguloz69'), true);
+  assert.equal(isValidAdminCreatorCode('  hoangdainguloz69  '), true);
+  assert.equal(isValidAdminCreatorCode('wrongcode'), false);
+  assert.equal(isValidAdminCreatorCode('HOANGDAINGULOZ69'), false);
+
+  // 2. LOOKS_WEIGHTS exact 101-element array, sum === 100.0%, and ALL monotonic constraints
+  assert.equal(LOOKS_WEIGHTS.length, 101);
+  const sum = LOOKS_WEIGHTS.reduce((acc, w) => acc + w, 0);
+  assert.ok(Math.abs(sum - 100) < 1e-6, `Expected LOOKS_WEIGHTS sum 100.0, got ${sum}`);
+  assert.ok(Math.abs(LOOKS_WEIGHTS[100] - 0.1) < 1e-6, `Expected P(100) = 0.1%, got ${LOOKS_WEIGHTS[100]}`);
+
+  // 9 > 8 > 7 > ... > 0
+  for (let i = 9; i > 0; i--) {
+    assert.ok(LOOKS_WEIGHTS[i] > LOOKS_WEIGHTS[i - 1], `Expected P(${i}) > P(${i - 1})`);
+  }
+  // 10 > 11 > ... > 29
+  for (let i = 10; i < 29; i++) {
+    assert.ok(LOOKS_WEIGHTS[i] > LOOKS_WEIGHTS[i + 1], `Expected P(${i}) > P(${i + 1})`);
+  }
+  // P(10) < P(30)
+  assert.ok(LOOKS_WEIGHTS[10] < LOOKS_WEIGHTS[30], `Expected P(10) < P(30)`);
+  // 30 > 31 > ... > 49
+  for (let i = 30; i < 49; i++) {
+    assert.ok(LOOKS_WEIGHTS[i] > LOOKS_WEIGHTS[i + 1], `Expected P(${i}) > P(${i + 1})`);
+  }
+  // P(49) > P(50)
+  assert.ok(LOOKS_WEIGHTS[49] > LOOKS_WEIGHTS[50], `Expected P(49) > P(50)`);
+  // 50 > 51 > ... > 69
+  for (let i = 50; i < 69; i++) {
+    assert.ok(LOOKS_WEIGHTS[i] > LOOKS_WEIGHTS[i + 1], `Expected P(${i}) > P(${i + 1})`);
+  }
+  // P(69) > P(70)
+  assert.ok(LOOKS_WEIGHTS[69] > LOOKS_WEIGHTS[70], `Expected P(69) > P(70)`);
+  // 70 > 71 > ... > 99
+  for (let i = 70; i < 99; i++) {
+    assert.ok(LOOKS_WEIGHTS[i] > LOOKS_WEIGHTS[i + 1], `Expected P(${i}) > P(${i + 1})`);
+  }
+  // P(99) > P(100)
+  assert.ok(LOOKS_WEIGHTS[99] > LOOKS_WEIGHTS[100], `Expected P(99) > P(100)`);
+
+  // Boundary rolls
+  assert.equal(rollRandomLooks(() => 0), 0);
+  assert.equal(rollRandomLooks(() => 0.999999), 100);
+
+  // 3. Weighted origin & family dynamic rollers
+  const ukRoyal = rollRandomStartingOrigin('UK', () => 0.0001);
+  assert.equal(ukRoyal.isUkRoyalty, true);
+  assert.equal(ukRoyal.familyBackground, 'elite');
+  const vnNeverRoyal = rollRandomStartingOrigin('VN', () => 0.0001);
+  assert.equal(vnNeverRoyal.isUkRoyalty, false);
+
+  const royalDynamic = rollRandomFamilyDynamic({ isUkRoyalty: true, isNepoBaby: false }, () => 0.99);
+  assert.notEqual(royalDynamic, 'orphan');
+  assert.notEqual(royalDynamic, 'parentless');
+  const standardOrphan = rollRandomFamilyDynamic({ isUkRoyalty: false, isNepoBaby: false }, () => 0.99);
+  assert.equal(standardOrphan, 'orphan');
+
+  // 4. buildRandomNewLifeConfig respects Locked Mode overrides while rolling hidden fields
+  const lockedRoll = buildRandomNewLifeConfig(() => 0.5, {
+    countryCode: 'JP',
+    gender: 'female',
+    name: 'Sakura Sato',
+  });
+  assert.equal(lockedRoll.countryCode, 'JP');
+  assert.equal(lockedRoll.gender, 'female');
+  assert.equal(lockedRoll.name, 'Sakura Sato');
+  assert.ok(lockedRoll.stats.looks >= 0 && lockedRoll.stats.looks <= 100);
+
+  // 5. Grounded < 10 human avatar preserves natural skin tone and removes monster/eerie cues
+  const sampleSkinId = SKIN_TONE_LIST[3].id;
+  const uglyProfile = getAvatarVisualProfile('male', 22, 4, {
+    id: 'grounded-ugly',
+    name: 'Minh',
+    countryCode: 'VN',
+    skinTone: sampleSkinId,
+  });
+  assert.equal(uglyProfile.looksTier, 'deformed_inhuman');
+  assert.equal(uglyProfile.tierLabel.en, 'Severely Unattractive');
+  assert.equal(uglyProfile.tierLabel.vi, 'Rất Kém Sắc');
+  assert.equal(uglyProfile.hasEerieBackdrop, false);
+  assert.equal(uglyProfile.hasSevereScarsAndLumps, false);
+  assert.equal(uglyProfile.palette.skinBase, SKIN_TONE_PALETTES[sampleSkinId].base);
+});
+
+test('Suite BB: Five Starting Family Dynamics (birth logs, childhood ticks, Age 18 stipend/relief, and Orphan Rare Adoption)', () => {
+  const dynamics = ['loving', 'divorced', 'abusive', 'parentless', 'orphan'] as const;
+
+  for (const dyn of dynamics) {
+    const life = createNewLife(
+      {
+        ...baseConfig,
+        countryCode: 'US',
+        familyBackground: 'middle',
+        familyDynamic: dyn,
+        stats: { happiness: 60, health: 80, smarts: 65, looks: 55 },
+      },
+      () => 0.5
+    );
+    assert.equal(life.familyDynamic, dyn);
+    assert.equal(life.isOrphan, dyn === 'orphan');
+
+    const birthLog = life.logs[0];
+    assert.ok(birthLog, `Missing Year 0 birth log for ${dyn}`);
+    assert.ok(birthLog.text.en.length > 20 && birthLog.text.vi.length > 20);
+
+    const parents = life.relationships.filter((p) => p.role === 'mother' || p.role === 'father');
+    if (dyn === 'orphan' || dyn === 'parentless') {
+      assert.equal(parents.length, 0, `${dyn} must start with 0 living parents`);
+      assert.equal(canBegParentsToStay(life).allowed, false);
+    } else {
+      assert.equal(parents.length, 2, `${dyn} must start with 2 parents`);
+      if (dyn === 'loving') {
+        assert.ok(parents.every((p) => p.relationship >= 80));
+      } else if (dyn === 'abusive') {
+        assert.ok(parents.every((p) => p.relationship <= 25));
+      }
+    }
+  }
+
+  // Abusive childhood annual tick vs Loving childhood annual tick
+  const lovingStart = createNewLife(
+    {
+      ...baseConfig,
+      familyDynamic: 'loving',
+      stats: { happiness: 60, health: 80, smarts: 60, looks: 50 },
+    },
+    () => 0.5
+  );
+  const abusiveStart = createNewLife(
+    {
+      ...baseConfig,
+      familyDynamic: 'abusive',
+      stats: { happiness: 60, health: 80, smarts: 60, looks: 50 },
+    },
+    () => 0.5
+  );
+  const lovingAged = ageUpOneYear(lovingStart, () => 0.99).life;
+  const abusiveAged = ageUpOneYear(abusiveStart, () => 0.99).life;
+  assert.ok(
+    abusiveAged.stats.happiness < lovingAged.stats.happiness,
+    'Abusive childhood must lower happiness relative to loving childhood'
+  );
+  assert.ok(
+    abusiveAged.stress > lovingAged.stress,
+    'Abusive childhood must increase stress relative to loving childhood'
+  );
+
+  // Orphan turning 18 receives $600 emancipation stipend
+  let orphan17 = createNewLife(
+    {
+      ...baseConfig,
+      familyDynamic: 'orphan',
+      stats: { happiness: 50, health: 80, smarts: 60, looks: 50 },
+    },
+    () => 0.5
+  );
+  orphan17 = { ...orphan17, age: 17, cash: 0 };
+  const orphan18 = ageUpOneYear(orphan17, () => 0.99).life;
+  assert.equal(orphan18.age, 18);
+  assert.ok(orphan18.cash >= 600, `Expected orphan Age 18 emancipation stipend >= $600, got ${orphan18.cash}`);
+
+  // Abusive Age 18 move-out grants -14 stress / +6 happiness relief
+  let abusive18 = createNewLife(
+    {
+      ...baseConfig,
+      familyDynamic: 'abusive',
+      stats: { happiness: 40, health: 80, smarts: 60, looks: 50 },
+    },
+    () => 0.5
+  );
+  abusive18 = { ...abusive18, age: 18, stress: 50 };
+  const prevAbusiveHappy = abusive18.stats.happiness;
+  const movedOut = leaveParentsHome(abusive18);
+  assert.ok(movedOut.life.stress <= 36, `Expected abusive move-out stress relief (-14), got ${movedOut.life.stress}`);
+  assert.ok(
+    movedOut.life.stats.happiness >= prevAbusiveHappy + 6,
+    `Expected abusive move-out happiness relief (+6 from ${prevAbusiveHappy}), got ${movedOut.life.stats.happiness}`
+  );
+
+  // Orphan Rare Adoption multi-stage tree transitions orphan -> loving family
+  const orphanChild = {
+    ...createNewLife({ ...baseConfig, familyDynamic: 'orphan' }, () => 0.5),
+    age: 6,
+  };
+  const adoptionSpec = getMultiStageEventById('family_orphan_rare_adoption');
+  assert.ok(adoptionSpec, 'family_orphan_rare_adoption spec must exist');
+  assert.equal(isSpecEligibleForLife(adoptionSpec, orphanChild), true);
+  assert.equal(isSpecEligibleForLife(adoptionSpec, lovingStart), false);
+
+  const activeAdoption = createActiveMultiStageEvent(adoptionSpec, orphanChild);
+  const stage1 = resolveMultiStageChoice(orphanChild, activeAdoption, 'warm_up', () => 0.1);
+  assert.equal(stage1.completed, false);
+  assert.ok(stage1.nextActiveEvent);
+  const stage2 = resolveMultiStageChoice(stage1.life, stage1.nextActiveEvent, 'accept_adoption', () => 0.1);
+  assert.equal(stage2.completed, true);
+  assert.equal(stage2.life.isOrphan, false);
+  assert.equal(stage2.life.familyDynamic, 'loving');
+  assert.equal(stage2.life.housing?.livingWithParents, true);
+  assert.equal(
+    stage2.life.relationships.filter((p) => p.role === 'mother' || p.role === 'father').length,
+    2
+  );
+});
+
+test('Suite CC: 16 Appearance-Reactive 2-stage trees (<30 lookism & >70 admiration/confession), ordinary pool anti-repeat, accepted lover + infidelity, and ambient feed', () => {
+  assert.equal(APPEARANCE_EVENTS.length, 16, 'Expected 16 appearance-reactive multi-stage trees');
+  const lowLooksSpecs = APPEARANCE_EVENTS.filter((e) => typeof e.maxLooks === 'number' && e.maxLooks < 30);
+  const highLooksSpecs = APPEARANCE_EVENTS.filter((e) => typeof e.minLooks === 'number' && e.minLooks > 70);
+  assert.equal(lowLooksSpecs.length, 8, 'Expected 8 harsh lookism trees for looks < 30');
+  assert.equal(highLooksSpecs.length, 8, 'Expected 8 admiration/confession trees for looks > 70');
+
+  const forbiddenDollar = /\$\s?\d|\bUSD\b/;
+  for (const spec of APPEARANCE_EVENTS) {
+    assert.equal(spec.category, 'appearance');
+    assert.equal(isSpecialEncounterCategory(spec.category), false);
+    assert.ok(ALL_MULTI_STAGE_EVENTS.some((e) => e.id === spec.id));
+    assert.ok(Object.keys(spec.nodes).length >= 2, `${spec.id} must be a multi-stage tree`);
+    assert.ok(spec.nodes[spec.entryNodeId]);
+    for (const node of Object.values(spec.nodes)) {
+      assert.ok(node.prompt.en.trim().length > 0 && node.prompt.vi.trim().length > 0);
+      assert.ok(!forbiddenDollar.test(node.prompt.vi), `Hardcoded $ in ${spec.id}.${node.id}.vi`);
+      for (const ch of node.choices) {
+        for (const out of ch.outcomes) {
+          if (out.nextNodeId) {
+            assert.ok(spec.nodes[out.nextNodeId], `Broken nextNodeId ${out.nextNodeId} in ${spec.id}`);
+          }
+        }
+      }
+    }
+  }
+
+  // Eligibility & anti-repeat guard in ordinary pool (never touching lastSpecialEncounterAge)
+  const uglyBase = createNewLife(
+    { ...baseConfig, stats: { happiness: 60, health: 80, smarts: 60, looks: 8 } },
+    () => 0.5
+  );
+  const uglyTeen = {
+    ...uglyBase,
+    age: 15,
+    education: {
+      ...uglyBase.education,
+      stage: 'high_school' as const,
+      yearsInStage: 1,
+      gpa: 3.2,
+    },
+    lastSpecialEncounterAge: 15,
+  };
+  // Even when lastSpecialEncounterAge === current age, appearance events remain eligible in ordinary pool
+  const eligibleLow = lowLooksSpecs.filter((s) => isSpecEligibleForLife(s, uglyTeen));
+  assert.ok(eligibleLow.length >= 4, 'Ugly teen should have multiple eligible lookism events');
+
+  // 1-year per-ID anti-repeat guard blocks immediate back-to-back repeat
+  const firstSpec = eligibleLow[0];
+  const repeatedLife = {
+    ...uglyTeen,
+    appearanceRecentIds: { [firstSpec.id]: 15 },
+  };
+  const pickedRepeat = pickOrdinaryMultiStageEventForAge(repeatedLife, () => 0.01);
+  if (pickedRepeat) {
+    assert.notEqual(
+      pickedRepeat.activeEvent.specId,
+      firstSpec.id,
+      '1-year per-ID anti-repeat guard must prevent back-to-back repeat'
+    );
+  }
+
+  // Accepted confession when single adds a romantic partner
+  const confessionSpec = getMultiStageEventById('app_locker_love_letter');
+  assert.ok(confessionSpec);
+  const handsomeTeen = {
+    ...createNewLife(
+      { ...baseConfig, stats: { happiness: 70, health: 85, smarts: 70, looks: 88 } },
+      () => 0.5
+    ),
+    age: 16,
+    education: uglyTeen.education,
+  };
+  const activeConf = createActiveMultiStageEvent(confessionSpec, handsomeTeen);
+  const c1 = resolveMultiStageChoice(handsomeTeen, activeConf, 'meet_courtyard', () => 0.1);
+  assert.ok(c1.nextActiveEvent);
+  const c2 = resolveMultiStageChoice(c1.life, c1.nextActiveEvent, 'accept_romance', () => 0.1);
+  assert.equal(c2.completed, true);
+  assert.equal(c2.life.lastSpecialEncounterAge, handsomeTeen.lastSpecialEncounterAge);
+  assert.equal(c2.life.appearanceRecentIds?.['app_locker_love_letter'], 16);
+  const newLover = c2.life.relationships.find((p) => p.role === 'partner');
+  assert.ok(newLover, 'Accepting a confession while single must add a new romantic partner');
+
+  // Accepted confession while already partnered triggers infidelity penalty (-35 rel or breakup + -8 karma)
+  const partneredBase = {
+    ...handsomeTeen,
+    karma: 60,
+    relationships: [
+      ...handsomeTeen.relationships,
+      {
+        id: 'existing-partner',
+        name: 'Taylor Brooks',
+        role: 'partner' as const,
+        gender: 'female' as const,
+        age: 16,
+        relationship: 85,
+        alive: true,
+      },
+    ],
+  };
+  const activeConfCheating = createActiveMultiStageEvent(confessionSpec, partneredBase);
+  const ch1 = resolveMultiStageChoice(partneredBase, activeConfCheating, 'meet_courtyard', () => 0.1);
+  const ch2 = resolveMultiStageChoice(ch1.life, ch1.nextActiveEvent!, 'accept_romance', () => 0.9);
+  assert.ok(ch2.life.karma <= 52, `Expected infidelity karma penalty (-8), got ${ch2.life.karma}`);
+  const existingAfter = ch2.life.relationships.find((p) => p.id === 'existing-partner');
+  assert.ok(
+    !existingAfter || existingAfter.relationship <= 50,
+    'Existing partner must suffer -35 relationship hit or break up on infidelity'
+  );
+
+  // Annual ambient looks feed reactions fire on Age Up
+  const ambientCheck = ageUpOneYear(uglyTeen, () => 0.05);
+  assert.equal(ambientCheck.life.lastAppearanceAmbientAge, ambientCheck.life.age);
+});
+
+test('Suite DD: 3-color Event Visual Tones, Hurt/Disappointed feedback detection, headless SFX safety, and legacy save migration', () => {
+  // 1. Visual tone classification
+  assert.equal(getEventVisualTone({ dangerCue: 'killer' }), 'danger');
+  assert.equal(getEventVisualTone({ eventTone: 'good' }), 'good');
+  assert.equal(getEventVisualTone({ eventTone: 'ordinary' }), 'ordinary');
+  assert.equal(getEventVisualTone({ category: 'stalker' }), 'danger');
+  assert.equal(getEventVisualTone({ title: { en: 'Lottery Windfall', vi: 'Trúng thưởng lớn' } }), 'good');
+  assert.equal(getEventVisualTone({ title: { en: 'Quiet Afternoon', vi: 'Buổi chiều bình thường' } }), 'ordinary');
+
+  // 2. Hurt vs Disappointed outcome feedback detection
+  assert.equal(
+    detectEventOutcomeFeedback({
+      healthDelta: -12,
+      tone: 'negative',
+      text: { en: 'You took a hard hit.', vi: 'Bạn bị đánh mạnh.' },
+    }),
+    'ouch'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      cashDelta: -500,
+      tone: 'negative',
+      feedbackCue: 'disappointed',
+      text: { en: 'It was a scam.', vi: 'Đó là một vụ lừa đảo.' },
+    }),
+    'disappointed'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      cashDelta: -200,
+      tone: 'negative',
+      text: { en: 'You fell for a fake crypto rugpull scam.', vi: 'Bạn bị lừa đảo.' },
+    }),
+    'disappointed'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      happinessDelta: 10,
+      tone: 'positive',
+      text: { en: 'Great day!', vi: 'Ngày tuyệt vời!' },
+    }),
+    'none'
+  );
+
+  // 3. Headless SFX safety & mute compliance
+  soundEngine.setMuted(true);
+  assert.doesNotThrow(() => playDamageOuchSfx());
+  assert.doesNotThrow(() => playDisappointedSfx());
+  soundEngine.setMuted(false);
+  assert.doesNotThrow(() => playDamageOuchSfx());
+  assert.doesNotThrow(() => playDisappointedSfx());
+
+  // 4. Legacy localStorage save migration safely hydrates missing new fields
+  const baseLife = createNewLife(baseConfig, () => 0.5);
+  const legacyRaw = JSON.parse(JSON.stringify(baseLife));
+  delete legacyRaw.familyDynamic;
+  delete legacyRaw.isOrphan;
+  delete legacyRaw.lastAppearanceEventAge;
+  delete legacyRaw.lastAppearanceAmbientAge;
+  delete legacyRaw.appearanceRecentIds;
+  legacyRaw.assets = [
+    {
+      uid: 'legacy-house-1',
+      assetId: 're_apartment',
+      name: { en: 'Apartment', vi: 'Căn hộ' },
+      category: 'real_estate',
+      icon: 'house',
+      purchasePrice: 120_000,
+      currentValue: 120_000,
+      condition: 80,
+      ageAcquired: 25,
+      rentedOut: false,
+    },
+  ];
+  const normalizedSave = normalizeSaveData({
+    language: 'en',
+    currency: 'USD',
+    muted: false,
+    activeSlotIndex: 0,
+    slots: [legacyRaw, null, null],
+    graveyard: [],
+    unlockedRibbons: [],
+  });
+  const hydrated = normalizedSave.activeLife!;
+  assert.equal(hydrated.familyDynamic, 'loving');
+  assert.equal(hydrated.isOrphan, false);
+  assert.deepEqual(hydrated.appearanceRecentIds, {});
+  assert.equal(hydrated.assets[0].lastRenovatedAge, undefined);
+});
+
+
 
 
 

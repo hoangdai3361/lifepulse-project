@@ -1975,7 +1975,11 @@ export function sellCompanyOutright(life: LifeState): CompanyActionOutcome {
   }
   const co = ensureCompanyHydrated(life.company, life.countryCode);
   const netEquityVal = estimateCompanySaleValuationUsd(co);
-  const grossOwnerShare = Math.round(netEquityVal * co.ceoOwnershipPct);
+  const yearsHeld = Math.max(0, life.age - co.foundedAge);
+  const isEarlyFireSale = yearsHeld < 3;
+  // Minimum 3-year holding period: selling within first 2 years incurs -35% fire-sale liquidation penalty
+  const liquidationMultiplier = isEarlyFireSale ? 0.65 : 1;
+  const grossOwnerShare = Math.round(netEquityVal * liquidationMultiplier * co.ceoOwnershipPct);
   // 20% capital gains tax on corporate exit
   const netProceeds = Math.round(grossOwnerShare * 0.8);
 
@@ -1998,14 +2002,18 @@ export function sellCompanyOutright(life: LifeState): CompanyActionOutcome {
     message: {
       en:
         netProceeds > 0
-          ? `Closed the sale of ${co.name.en}! After-tax exit proceeds were deposited into your personal account.`
+          ? isEarlyFireSale
+            ? `Liquidated ${co.name.en} early (held ${yearsHeld}y < 3y minimum): -35% fire-sale discount and 20% capital gains tax applied before depositing proceeds.`
+            : `Closed the sale of ${co.name.en}! After-tax exit proceeds were deposited into your personal account.`
           : `Transferred ownership of ${co.name.en} to buyers to exit lingering liabilities without bankruptcy.`,
       vi:
         netProceeds > 0
-          ? `Hoàn tất thương vụ bán ${co.name.vi}! Khoản tiền sau thuế đã chuyển về tài khoản cá nhân.`
+          ? isEarlyFireSale
+            ? `Thanh lý gấp ${co.name.vi} trước hạn (mới nắm giữ ${yearsHeld}/3 năm): bị chiết khấu -35% giá trị và trừ 20% thuế lãi vốn trước khi chuyển vào tài khoản.`
+            : `Hoàn tất thương vụ bán ${co.name.vi}! Khoản tiền sau thuế đã chuyển về tài khoản cá nhân.`
           : `Đã chuyển nhượng ${co.name.vi} cho đối tác để rút lui an toàn trước khi phá sản.`,
     },
-    tone: netProceeds > 0 ? 'milestone' : 'neutral',
+    tone: netProceeds > 0 ? (isEarlyFireSale ? 'neutral' : 'milestone') : 'neutral',
     sound: netProceeds > 0 ? 'positive' : 'click',
   };
 }
@@ -2794,6 +2802,7 @@ export function executeStockAction(
     const grossProceeds = Math.round(co.stockPrice * co.totalShares * stakeToSell);
     const netProceeds = Math.round(grossProceeds * 0.8);
     const nextStake = Number((co.ceoOwnershipPct - stakeToSell).toFixed(2));
+    const nextStockPrice = Math.max(1, Number((co.stockPrice * 0.96).toFixed(2)));
     const next: LifeState = {
       ...life,
       yearlyActionCounts: withIncrementedYearlyAction(life, stockKey),
@@ -2801,7 +2810,9 @@ export function executeStockAction(
       company: {
         ...co,
         ceoOwnershipPct: nextStake,
-        stockPrice: Math.max(1, Number((co.stockPrice * 0.96).toFixed(2))),
+        prevStockPrice: co.stockPrice,
+        stockPrice: nextStockPrice,
+        valuation: Math.round(nextStockPrice * co.totalShares),
         boardApproval: clampStat(co.boardApproval - 4),
         credibility: clampStat((co.credibility ?? 55) - 3),
       },
@@ -3180,6 +3191,18 @@ export function buyoutExistingCompany(
       sound: 'negative',
     };
   }
+  const buyoutKey = 'company_buyout';
+  if (getYearlyActionCount(life, buyoutKey) >= 1) {
+    return {
+      life,
+      message: {
+        en: 'Regulatory review limits you to 1 corporate buyout per calendar year. Age up to acquire another company.',
+        vi: 'Quy định chống độc quyền chỉ cho phép tối đa 1 thương vụ mua lại công ty mỗi năm. Hãy sang tuổi mới để tiếp tục.',
+      },
+      tone: 'negative',
+      sound: 'negative',
+    };
+  }
   const listing = COMPANIES_FOR_SALE.find((c) => c.id === listingId);
   if (!listing) {
     return {
@@ -3260,6 +3283,7 @@ export function buyoutExistingCompany(
 
   const next: LifeState = {
     ...life,
+    yearlyActionCounts: withIncrementedYearlyAction(life, buyoutKey),
     cash: life.cash - listing.askingPriceUsd,
     peakSalary: Math.max(life.peakSalary, ceoSalary),
     formerCareers: former,

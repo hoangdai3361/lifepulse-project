@@ -16,6 +16,12 @@ import {
   type CareerTrack,
 } from '../data/careers';
 import { LIFE_EVENTS, MODEL_SCOUT_EVENT } from '../data/events';
+import {
+  HIGH_LOOKS_SCHOOL_AMBIENT_LOGS,
+  HIGH_LOOKS_WORK_AMBIENT_LOGS,
+  LOW_LOOKS_AMBIENT_LOGS,
+  SEVERE_LOW_LOOKS_AMBIENT_LOGS,
+} from '../data/appearanceEvents';
 import { COUNTRIES, generateRandomName, type CountryPreset } from '../data/i18n';
 import { getNepoRankSpec, NEPO_RANKS } from '../data/nepo';
 import { getCountryRetirementSpec } from '../data/romanceRetirement';
@@ -51,9 +57,11 @@ import type {
   CorporateFiscalReport,
   EmployeePayTier,
   EventChoice,
+  EventOutcomeFeedbackKind,
   ExtracurricularId,
   EyeColorId,
   FacilityKind,
+  FamilyDynamicType,
   FloatingStatPill,
   GameEvent,
   Gender,
@@ -110,10 +118,13 @@ import {
 } from '../utils/biography';
 import {
   ALL_MULTI_STAGE_EVENTS,
+  APPEARANCE_EVENTS,
   buildCountryContextVars,
   createActiveMultiStageEvent,
+  detectEventOutcomeFeedback,
   FAMILY_LIFE_EVENTS,
   getActiveSchoolBand,
+  getEventVisualTone,
   getInjuryTreatmentCostUsd,
   getMultiStageEventById,
   getMultiStageEventTriggerProbability,
@@ -556,6 +567,7 @@ export interface NewLifeConfig {
   countryCode: string;
   cityName: LocalizedText;
   familyBackground: LifeClass;
+  familyDynamic?: FamilyDynamicType;
   stats: Stats;
   race?: AvatarRaceId;
   skinTone?: SkinToneId;
@@ -566,6 +578,8 @@ export interface NewLifeConfig {
   isNepoBaby?: boolean;
   nepoRank?: NepoRankId;
   isUkRoyalty?: boolean;
+  startingCashOverrideUsd?: number;
+  startingKarmaOverride?: number;
 }
 
 export interface ActionResult {
@@ -576,6 +590,7 @@ export interface ActionResult {
   sound: 'click' | 'positive' | 'negative' | 'age' | 'death';
   icon?: ActionIconName;
   title?: LocalizedText;
+  outcomeFeedback?: EventOutcomeFeedbackKind;
 }
 
 export interface AgeUpResult {
@@ -601,12 +616,15 @@ export interface AgeUpResult {
 
 export {
   ALL_MULTI_STAGE_EVENTS,
+  APPEARANCE_EVENTS,
   canBegParentsToStay,
   createActiveMultiStageEvent,
+  detectEventOutcomeFeedback,
   enforceModelAppearanceRequirement,
   FAMILY_LIFE_EVENTS,
   getActiveSchoolBand,
   getBegParentsToStayChance,
+  getEventVisualTone,
   getInjuryTreatmentCostUsd,
   getMultiStageEventById,
   getSpecialEncounterTriggerProbability,
@@ -753,63 +771,248 @@ export function generateParentFinances(
   }
 }
 
-export function buildRandomNewLifeConfig(rng = Math.random): NewLifeConfig {
-  const country = randomPick(COUNTRIES, rng);
-  const genders: Gender[] = ['male', 'female', 'nonbinary'];
-  const gender = randomPick(genders, rng);
-  const roll = rng();
+// ===================== ADMIN CREATOR LOCK & EXACT WEIGHTED ROLLERS =====================
+
+export const ADMIN_CREATOR_CODE = 'hoangdainguloz69';
+
+export function isValidAdminCreatorCode(input: string): boolean {
+  return input.trim() === ADMIN_CREATOR_CODE;
+}
+
+/**
+ * Exact 101-value Looks probability table (0..100, exact sum = 100.0%):
+ * - 0..9   (5.0% total): strictly decreasing from 9 down to 0
+ * - 10..29 (10.0% total): strictly decreasing from 10 to 29, P(10) < P(30)
+ * - 30..49 (49.9% total): strictly decreasing from 30 to 49, P(49) > P(50)
+ * - 50..69 (25.0% total): strictly decreasing from 50 to 69, P(69) > P(70)
+ * - 70..99 (10.0% total): strictly decreasing from 70 to 99, P(99) > P(100)
+ * - 100    (0.1% exact): rare pinnacle beauty
+ */
+export const LOOKS_WEIGHTS: readonly number[] = (() => {
+  const weights: number[] = new Array<number>(101).fill(0);
+  // 0..9: 10 terms, sum = 5.0%, linear increasing 0->9 (so strictly decreasing 9->0)
+  for (let v = 0; v <= 9; v += 1) {
+    weights[v] = 0.15 + (v / 9) * 0.7;
+  }
+  // 10..29: 20 terms, sum = 10.0%, linear decreasing 10->29 (0.80 down to 0.20)
+  for (let v = 10; v <= 29; v += 1) {
+    weights[v] = 0.8 - ((v - 10) / 19) * 0.6;
+  }
+  // 30..49: 20 terms, sum = 49.9%, linear decreasing 30->49 (3.00 down to 1.99)
+  for (let v = 30; v <= 49; v += 1) {
+    weights[v] = 3.0 - ((v - 30) / 19) * 1.01;
+  }
+  // 50..69: 20 terms, sum = 25.0%, linear decreasing 50->69 (1.90 down to 0.60)
+  for (let v = 50; v <= 69; v += 1) {
+    weights[v] = 1.9 - ((v - 50) / 19) * 1.3;
+  }
+  // 70..99: 30 terms, sum = 10.0%, linear decreasing 70->99 (0.54 down to 2/3 - 0.54)
+  const w70 = 0.54;
+  const w99 = 2 / 3 - w70;
+  for (let v = 70; v <= 99; v += 1) {
+    weights[v] = w70 - ((v - 70) / 29) * (w70 - w99);
+  }
+  // 100: exact 0.10%
+  weights[100] = 0.1;
+  return weights;
+})();
+
+export function rollRandomLooks(rng = Math.random): number {
+  const total = LOOKS_WEIGHTS.reduce((acc, w) => acc + w, 0);
+  let roll = Math.max(0, Math.min(0.999999999, rng())) * total;
+  for (let v = 0; v <= 100; v += 1) {
+    roll -= LOOKS_WEIGHTS[v];
+    if (roll <= 0) return v;
+  }
+  return 100;
+}
+
+export interface StartingOriginRoll {
+  familyBackground: LifeClass;
+  isNepoBaby: boolean;
+  nepoRank?: NepoRankId;
+  isUkRoyalty: boolean;
+}
+
+/**
+ * Exact weighted random birthright & economic class roller:
+ * 1) Rare Birthrights & Nepo Tiers checked first:
+ *    - PM Nepo: 0.001% (0.00001)
+ *    - UK Royalty (if UK): 0.01% (0.0001)
+ *    - National / Cabinet Nepo: 0.05% (0.0005)
+ *    - Provincial Nepo: 0.35% (0.0035)
+ *    - Local Official Nepo (village/town): 2.0% (0.02)
+ * 2) Standard Economic Classes (exact 100%):
+ *    - Poor 20.0%, Average 50.0%, Middle 20.0%, Wealthy 8.5%, Elite 1.5%
+ */
+export function rollRandomStartingOrigin(
+  countryCode: string,
+  rng = Math.random
+): StartingOriginRoll {
+  const rareRoll = rng();
+  let cursor = 0.00001; // 0.001% PM Nepo
+  if (rareRoll < cursor) {
+    return {
+      familyBackground: 'elite',
+      isNepoBaby: true,
+      nepoRank: 'pm',
+      isUkRoyalty: false,
+    };
+  }
+  if (countryCode === 'UK') {
+    cursor += 0.0001; // 0.01% UK Royalty
+    if (rareRoll < cursor) {
+      return {
+        familyBackground: 'elite',
+        isNepoBaby: false,
+        isUkRoyalty: true,
+      };
+    }
+  }
+  cursor += 0.0005; // 0.05% National / Cabinet Nepo
+  if (rareRoll < cursor) {
+    return {
+      familyBackground: 'elite',
+      isNepoBaby: true,
+      nepoRank: 'national',
+      isUkRoyalty: false,
+    };
+  }
+  cursor += 0.0035; // 0.35% Provincial Nepo
+  if (rareRoll < cursor) {
+    return {
+      familyBackground: 'wealthy',
+      isNepoBaby: true,
+      nepoRank: 'province',
+      isUkRoyalty: false,
+    };
+  }
+  cursor += 0.02; // 2.0% Local Official Nepo (village / town)
+  if (rareRoll < cursor) {
+    return {
+      familyBackground: 'middle',
+      isNepoBaby: true,
+      nepoRank: rng() < 0.5 ? 'village' : 'town',
+      isUkRoyalty: false,
+    };
+  }
+
+  // Standard Economic Class distribution (exact 100%)
+  const classRoll = rng();
   const familyBackground: LifeClass =
-    roll < 0.22
+    classRoll < 0.2
       ? 'poor'
-      : roll < 0.52
+      : classRoll < 0.7
       ? 'average'
-      : roll < 0.76
+      : classRoll < 0.9
       ? 'middle'
-      : roll < 0.92
+      : classRoll < 0.985
       ? 'wealthy'
       : 'elite';
+
+  return {
+    familyBackground,
+    isNepoBaby: false,
+    isUkRoyalty: false,
+  };
+}
+
+/**
+ * Exact weighted starting family dynamic roller:
+ * - Standard: Loving 42%, Divorced 24%, Abusive 14%, Parentless 10%, Orphan 10%
+ * - Royal / Nepo origins: Loving 52%, Divorced 30%, Abusive 18% (never Parentless/Orphan)
+ */
+export function rollRandomFamilyDynamic(
+  options?: { isUkRoyalty?: boolean; isNepoBaby?: boolean },
+  rng = Math.random
+): FamilyDynamicType {
+  const r = rng();
+  if (options?.isUkRoyalty || options?.isNepoBaby) {
+    if (r < 0.52) return 'loving';
+    if (r < 0.82) return 'divorced';
+    return 'abusive';
+  }
+  if (r < 0.42) return 'loving';
+  if (r < 0.66) return 'divorced';
+  if (r < 0.8) return 'abusive';
+  if (r < 0.9) return 'parentless';
+  return 'orphan';
+}
+
+export function buildRandomNewLifeConfig(
+  rng = Math.random,
+  overrides?: { countryCode?: string; gender?: Gender; name?: string }
+): NewLifeConfig {
+  const country = overrides?.countryCode
+    ? getCountry(overrides.countryCode)
+    : randomPick(COUNTRIES, rng);
+  const genders: Gender[] = ['male', 'female', 'nonbinary'];
+  const gender = overrides?.gender ?? randomPick(genders, rng);
+  const origin = rollRandomStartingOrigin(country.code, rng);
+  const familyDynamic = rollRandomFamilyDynamic(
+    { isUkRoyalty: origin.isUkRoyalty, isNepoBaby: origin.isNepoBaby },
+    rng
+  );
   const cityName = randomPick(country.cities, rng);
-  const name = generateRandomName(country, gender);
+  const name = overrides?.name?.trim() || generateRandomName(country, gender);
 
-  const smartsBonus = familyBackground === 'wealthy' ? 10 : familyBackground === 'elite' ? 12 : 0;
-  const looksBonus = familyBackground === 'wealthy' ? 10 : familyBackground === 'elite' ? 12 : 0;
-
-  const isNepoBaby = rng() < 0.14;
-  const nepoRank = randomPick(NEPO_RANKS, rng).id;
-  const appearance = pickDefaultAppearanceForCountry(country.code, {}, rng);
+  const smartsBonus =
+    origin.familyBackground === 'wealthy' ? 8 : origin.familyBackground === 'elite' ? 10 : 0;
+  const appearance = pickDefaultAppearanceForCountry(
+    country.code,
+    { isUkRoyalty: origin.isUkRoyalty },
+    rng
+  );
 
   return {
     name,
     gender,
     countryCode: country.code,
     cityName,
-    familyBackground,
+    familyBackground: familyDynamic === 'orphan' ? 'poor' : origin.familyBackground,
+    familyDynamic,
     race: appearance.race,
     skinTone: appearance.skinTone,
     hairColor: appearance.hairColor,
     eyeColor: appearance.eyeColor,
     isMutant: false,
-    isNepoBaby,
-    nepoRank,
+    isNepoBaby: origin.isNepoBaby,
+    nepoRank: origin.nepoRank,
+    isUkRoyalty: origin.isUkRoyalty,
     stats: {
       happiness: 52 + Math.floor(rng() * 34),
       health: 64 + Math.floor(rng() * 30),
       smarts: clampStat(38 + Math.floor(rng() * 44) + smartsBonus),
-      looks: clampStat(38 + Math.floor(rng() * 44) + looksBonus),
+      looks: rollRandomLooks(rng),
     },
   };
 }
 
 export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeState {
   const country = getCountry(config.countryCode);
-  const motherName = generateRandomName(country, 'female');
-  const fatherName = generateRandomName(country, 'male');
-  const momFin = generateParentFinances(config.familyBackground, country.code, rng);
-  const dadFin = generateParentFinances(config.familyBackground, country.code, rng);
-
-  const isNepoBaby = Boolean(config.isNepoBaby);
+  const isUkRoyalty = Boolean(config.isUkRoyalty && country.code === 'UK');
+  const isNepoBaby = !isUkRoyalty && Boolean(config.isNepoBaby);
   const nepoRankId: NepoRankId = config.nepoRank ?? 'village';
   const nepoSpec = isNepoBaby ? getNepoRankSpec(nepoRankId) : null;
+
+  // Enforce valid familyDynamic (Royalty / Nepo cannot be orphan or parentless)
+  const rawDynamic: FamilyDynamicType = config.familyDynamic ?? 'loving';
+  const familyDynamic: FamilyDynamicType =
+    (isUkRoyalty || isNepoBaby) && (rawDynamic === 'orphan' || rawDynamic === 'parentless')
+      ? 'loving'
+      : rawDynamic;
+  const isOrphan = familyDynamic === 'orphan';
+  const isParentless = familyDynamic === 'parentless';
+  const effectiveBackground: LifeClass = isUkRoyalty
+    ? 'elite'
+    : isOrphan
+    ? 'poor'
+    : config.familyBackground;
+
+  const motherName = generateRandomName(country, 'female');
+  const fatherName = generateRandomName(country, 'male');
+  const momFin = generateParentFinances(effectiveBackground, country.code, rng);
+  const dadFin = generateParentFinances(effectiveBackground, country.code, rng);
   const patronIsDad = rng() < 0.65;
 
   const motherId = makeId('p');
@@ -827,10 +1030,9 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     return cosmeticSeed / 0x100000000;
   };
 
-  const isUkRoyaltyFlag = Boolean(config.isUkRoyalty && country.code === 'UK');
   const defaultAppearance = pickDefaultAppearanceForCountry(
     country.code,
-    { isUkRoyalty: isUkRoyaltyFlag },
+    { isUkRoyalty },
     cosmeticRng
   );
   const playerRace: AvatarRaceId = config.race ?? defaultAppearance.race;
@@ -844,76 +1046,95 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
   const motherEyeColor = pickRelatedEyeColor(playerEyeColor, playerRace, cosmeticRng);
   const fatherEyeColor = pickRelatedEyeColor(playerEyeColor, playerRace, cosmeticRng);
 
-  const relationships: Person[] = [
-    {
-      id: motherId,
-      name: motherName,
-      role: 'mother',
-      gender: 'female',
-      age: 24 + Math.floor(rng() * 11),
-      relationship: 78 + Math.floor(rng() * 18),
-      alive: true,
-      race: playerRace,
-      skinTone: motherSkinTone,
-      hairColor: motherHairColor,
-      eyeColor: motherEyeColor,
-      jobTitle: generateParentJobTitle(
-        config.familyBackground,
-        nepoSpec && !patronIsDad ? nepoSpec.officialTitle : undefined,
-        rng
-      ),
-      annualIncome:
-        nepoSpec && !patronIsDad
-          ? Math.max(momFin.annualIncome, nepoSpec.parentIncomeUsd)
-          : momFin.annualIncome,
-      netWorth:
-        nepoSpec && !patronIsDad
-          ? Math.max(momFin.netWorth, nepoSpec.parentNetWorthUsd)
-          : momFin.netWorth,
-      ...(nepoSpec && !patronIsDad
-        ? { officialTitle: nepoSpec.officialTitle, officialRetired: false }
-        : {}),
-    },
-    {
-      id: fatherId,
-      name: fatherName,
-      role: 'father',
-      gender: 'male',
-      age: 25 + Math.floor(rng() * 12),
-      relationship: 74 + Math.floor(rng() * 20),
-      alive: true,
-      race: playerRace,
-      skinTone: fatherSkinTone,
-      hairColor: fatherHairColor,
-      eyeColor: fatherEyeColor,
-      jobTitle: generateParentJobTitle(
-        config.familyBackground,
-        nepoSpec && patronIsDad ? nepoSpec.officialTitle : undefined,
-        rng
-      ),
-      annualIncome:
-        nepoSpec && patronIsDad
-          ? Math.max(dadFin.annualIncome, nepoSpec.parentIncomeUsd)
-          : dadFin.annualIncome,
-      netWorth:
-        nepoSpec && patronIsDad
-          ? Math.max(dadFin.netWorth, nepoSpec.parentNetWorthUsd)
-          : dadFin.netWorth,
-      ...(nepoSpec && patronIsDad
-        ? { officialTitle: nepoSpec.officialTitle, officialRetired: false }
-        : {}),
-    },
-  ];
+  const relationships: Person[] = [];
 
-  if (rng() < 0.55) {
+  if (!isOrphan && !isParentless) {
+    const momRel =
+      familyDynamic === 'loving'
+        ? 82 + Math.floor(rng() * 14)
+        : familyDynamic === 'divorced'
+        ? 66 + Math.floor(rng() * 17)
+        : 5 + Math.floor(rng() * 21);
+    const dadRel =
+      familyDynamic === 'loving'
+        ? 80 + Math.floor(rng() * 16)
+        : familyDynamic === 'divorced'
+        ? 38 + Math.floor(rng() * 20)
+        : 5 + Math.floor(rng() * 21);
+
+    relationships.push(
+      {
+        id: motherId,
+        name: motherName,
+        role: 'mother',
+        gender: 'female',
+        age: 24 + Math.floor(rng() * 11),
+        relationship: momRel,
+        alive: true,
+        race: playerRace,
+        skinTone: motherSkinTone,
+        hairColor: motherHairColor,
+        eyeColor: motherEyeColor,
+        jobTitle: generateParentJobTitle(
+          effectiveBackground,
+          nepoSpec && !patronIsDad ? nepoSpec.officialTitle : undefined,
+          rng
+        ),
+        annualIncome:
+          nepoSpec && !patronIsDad
+            ? Math.max(momFin.annualIncome, nepoSpec.parentIncomeUsd)
+            : momFin.annualIncome,
+        netWorth:
+          nepoSpec && !patronIsDad
+            ? Math.max(momFin.netWorth, nepoSpec.parentNetWorthUsd)
+            : momFin.netWorth,
+        ...(nepoSpec && !patronIsDad
+          ? { officialTitle: nepoSpec.officialTitle, officialRetired: false }
+          : {}),
+      },
+      {
+        id: fatherId,
+        name: fatherName,
+        role: 'father',
+        gender: 'male',
+        age: 25 + Math.floor(rng() * 12),
+        relationship: dadRel,
+        alive: true,
+        race: playerRace,
+        skinTone: fatherSkinTone,
+        hairColor: fatherHairColor,
+        eyeColor: fatherEyeColor,
+        jobTitle: generateParentJobTitle(
+          effectiveBackground,
+          nepoSpec && patronIsDad ? nepoSpec.officialTitle : undefined,
+          rng
+        ),
+        annualIncome:
+          nepoSpec && patronIsDad
+            ? Math.max(dadFin.annualIncome, nepoSpec.parentIncomeUsd)
+            : dadFin.annualIncome,
+        netWorth:
+          nepoSpec && patronIsDad
+            ? Math.max(dadFin.netWorth, nepoSpec.parentNetWorthUsd)
+            : dadFin.netWorth,
+        ...(nepoSpec && patronIsDad
+          ? { officialTitle: nepoSpec.officialTitle, officialRetired: false }
+          : {}),
+      }
+    );
+  }
+
+  // Optional sibling (never for orphan; 35% older guardian sibling for parentless; 55% for normal households)
+  const siblingChance = isOrphan ? 0 : isParentless ? 0.35 : 0.55;
+  if (rng() < siblingChance) {
     const sibGender: Gender = rng() < 0.5 ? 'male' : 'female';
     relationships.push({
       id: makeId('p'),
       name: generateRandomName(country, sibGender),
       role: 'sibling',
       gender: sibGender,
-      age: 2 + Math.floor(rng() * 7),
-      relationship: 62 + Math.floor(rng() * 25),
+      age: isParentless ? 14 + Math.floor(rng() * 6) : 2 + Math.floor(rng() * 7),
+      relationship: isParentless ? 74 + Math.floor(rng() * 18) : 62 + Math.floor(rng() * 25),
       alive: true,
       race: playerRace,
       skinTone: pickRelatedSkinTone(playerSkinTone, playerRace, cosmeticRng),
@@ -922,7 +1143,6 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     });
   }
 
-  const isUkRoyalty = Boolean(config.isUkRoyalty && country.code === 'UK');
   const royalInit = isUkRoyalty ? createUkRoyaltyState(fatherId, rng) : null;
   if (isUkRoyalty && royalInit) {
     const father = relationships.find((p) => p.id === fatherId);
@@ -939,29 +1159,68 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     }
   }
 
-  const startingCash = isUkRoyalty && royalInit
-    ? royalInit.trustCashUsd
-    : config.familyBackground === 'elite'
-    ? 15000
-    : config.familyBackground === 'wealthy'
-    ? 4500
-    : config.familyBackground === 'middle'
-    ? 1200
-    : config.familyBackground === 'average'
-    ? 350
-    : 50;
+  const baseStartingCash =
+    isUkRoyalty && royalInit
+      ? royalInit.trustCashUsd
+      : isOrphan
+      ? 25
+      : isParentless
+      ? 120
+      : effectiveBackground === 'elite'
+      ? 15000
+      : effectiveBackground === 'wealthy'
+      ? 4500
+      : effectiveBackground === 'middle'
+      ? 1200
+      : effectiveBackground === 'average'
+      ? 350
+      : 50;
+  const startingCash =
+    typeof config.startingCashOverrideUsd === 'number' &&
+    Number.isFinite(config.startingCashOverrideUsd)
+      ? Math.max(0, Math.round(config.startingCashOverrideUsd))
+      : baseStartingCash;
 
   const bgLabel: LocalizedText = isUkRoyalty
-    ? { en: 'the British Royal Family at Buckingham Palace', vi: 'Hoàng gia Vương quốc Anh tại Cung điện Buckingham' }
-    : config.familyBackground === 'elite'
+    ? {
+        en: 'the British Royal Family at Buckingham Palace',
+        vi: 'Hoàng gia Vương quốc Anh tại Cung điện Buckingham',
+      }
+    : effectiveBackground === 'elite'
     ? { en: 'an ultra-wealthy elite dynasty', vi: 'một gia tộc thượng lưu trâm anh thế phiệt' }
-    : config.familyBackground === 'wealthy'
+    : effectiveBackground === 'wealthy'
     ? { en: 'an affluent, wealthy household', vi: 'một gia đình giàu có, sung túc' }
-    : config.familyBackground === 'middle'
+    : effectiveBackground === 'middle'
     ? { en: 'a comfortable middle-class family', vi: 'một gia đình trung lưu êm ấm' }
-    : config.familyBackground === 'average'
+    : effectiveBackground === 'average'
     ? { en: 'a steady, ordinary family', vi: 'một gia đình bình thường giản dị' }
     : { en: 'a struggling, low-income household', vi: 'một gia đình nghèo khó chật vật mưu sinh' };
+
+  const dynamicBirthSentence: LocalizedText =
+    familyDynamic === 'loving'
+      ? {
+          en: 'Your parents greet your arrival with unconditional warmth and devotion.',
+          vi: 'Bố mẹ đón bạn chào đời trong vòng tay yêu thương trọn vẹn và ấm áp.',
+        }
+      : familyDynamic === 'divorced'
+      ? {
+          en: 'Your parents split shortly after your birth, leaving you navigating two separate households.',
+          vi: 'Bố mẹ ly hôn ngay từ những năm đầu đời, khiến bạn lớn lên giữa hai mái nhà chia rẽ.',
+        }
+      : familyDynamic === 'abusive'
+      ? {
+          en: 'Behind closed doors, bitter arguments and harsh tempers cast a heavy shadow over your childhood home.',
+          vi: 'Sau cánh cửa nhà, những trận cãi vã gay gắt và sự khắc nghiệt phủ bóng nặng nề lên tuổi thơ của bạn.',
+        }
+      : familyDynamic === 'parentless'
+      ? {
+          en: 'Tragically left without parents from infancy, you are raised under the quiet care of distant relatives and community guardians.',
+          vi: 'Sớm mất cả cha lẫn mẹ từ thuở lọt lòng, bạn lớn lên trong sự cưu mang âm thầm của họ hàng xa và những người xung quanh.',
+        }
+      : {
+          en: 'Left at the gates of a municipal orphanage as a newborn, you begin life with no family of your own and only yourself to rely on.',
+          vi: 'Được đặt trước cổng trại trẻ mồ côi từ khi mới lọt lòng, bạn bắt đầu cuộc đời không cha mẹ và sớm học cách tự đứng vững.',
+        };
 
   const isMutant = Boolean(config.isMutant);
   const nepoBirthNote: LocalizedText | null = nepoSpec
@@ -971,6 +1230,17 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
       }
     : null;
 
+  const baseBirthLeadEn = isOrphan
+    ? `You were born in ${config.cityName.en}, ${country.name.en} and placed into a state orphanage.`
+    : isParentless
+    ? `You were born in ${config.cityName.en}, ${country.name.en} (${bgLabel.en}) without living parents.`
+    : `You were born in ${config.cityName.en}, ${country.name.en} into ${bgLabel.en}.`;
+  const baseBirthLeadVi = isOrphan
+    ? `Bạn chào đời tại ${config.cityName.vi}, ${country.name.vi} và lớn lên tại trại trẻ mồ côi địa phương.`
+    : isParentless
+    ? `Bạn chào đời tại ${config.cityName.vi}, ${country.name.vi} (${bgLabel.vi}) nhưng không còn cha mẹ bên cạnh.`
+    : `Bạn chào đời tại ${config.cityName.vi}, ${country.name.vi} trong ${bgLabel.vi}.`;
+
   const birthLog: LogEntry = {
     id: makeId('log'),
     age: 0,
@@ -978,14 +1248,40 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     icon: isMutant ? 'mutant' : isUkRoyalty ? 'royalCrown' : nepoSpec ? 'nepoCrown' : undefined,
     text: isMutant
       ? {
-          en: `You were born in ${config.cityName.en}, ${country.name.en} into ${bgLabel.en}. A strange crimson glow flickered in your newborn eyes...${nepoBirthNote?.en ?? ''}`,
-          vi: `Bạn chào đời tại ${config.cityName.vi}, ${country.name.vi} trong ${bgLabel.vi}. Ánh sáng đỏ thẫm kỳ lạ khẽ lóe lên trong đôi mắt sơ sinh của bạn...${nepoBirthNote?.vi ?? ''}`,
+          en: `${baseBirthLeadEn} ${dynamicBirthSentence.en} A strange crimson glow flickered in your newborn eyes...${nepoBirthNote?.en ?? ''}`,
+          vi: `${baseBirthLeadVi} ${dynamicBirthSentence.vi} Ánh sáng đỏ thẫm kỳ lạ khẽ lóe lên trong đôi mắt sơ sinh của bạn...${nepoBirthNote?.vi ?? ''}`,
         }
       : {
-          en: `You were born in ${config.cityName.en}, ${country.name.en} into ${bgLabel.en}.${nepoBirthNote?.en ?? ''}`,
-          vi: `Bạn chào đời tại ${config.cityName.vi}, ${country.name.vi} trong ${bgLabel.vi}.${nepoBirthNote?.vi ?? ''}`,
+          en: `${baseBirthLeadEn} ${dynamicBirthSentence.en}${nepoBirthNote?.en ?? ''}`,
+          vi: `${baseBirthLeadVi} ${dynamicBirthSentence.vi}${nepoBirthNote?.vi ?? ''}`,
         },
   };
+
+  const happinessAdjust =
+    familyDynamic === 'loving'
+      ? 5
+      : familyDynamic === 'abusive'
+      ? -10
+      : familyDynamic === 'orphan'
+      ? -8
+      : familyDynamic === 'parentless'
+      ? -5
+      : 0;
+  const initialStress =
+    familyDynamic === 'loving'
+      ? 10
+      : familyDynamic === 'divorced'
+      ? 18
+      : familyDynamic === 'parentless'
+      ? 24
+      : familyDynamic === 'orphan'
+      ? 28
+      : 34;
+
+  const initialHousing = createDefaultHousingState(0);
+  if (isOrphan || isParentless) {
+    initialHousing.livingWithParents = false;
+  }
 
   return {
     id: makeId('life'),
@@ -993,7 +1289,10 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     gender: config.gender,
     countryCode: country.code,
     cityName: config.cityName,
-    familyBackground: isUkRoyalty ? 'elite' : config.familyBackground,
+    familyBackground: effectiveBackground,
+    familyDynamic,
+    isOrphan,
+    appearanceRecentIds: {},
     race: playerRace,
     skinTone: playerSkinTone,
     hairColor: playerHairColor,
@@ -1002,12 +1301,16 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     alive: true,
     causeOfDeath: null,
     stats: {
-      happiness: clampStat(config.stats.happiness),
+      happiness: clampStat(config.stats.happiness + happinessAdjust),
       health: clampStat(config.stats.health),
       smarts: clampStat(config.stats.smarts),
       looks: clampStat(config.stats.looks),
     },
-    karma: 60,
+    karma:
+      typeof config.startingKarmaOverride === 'number' &&
+      Number.isFinite(config.startingKarmaOverride)
+        ? clampStat(config.startingKarmaOverride)
+        : 60,
     isMutant,
     sanity: 100,
     isInsane: false,
@@ -1070,7 +1373,7 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
       alumniContacts: [],
       alumniReferralActive: false,
     },
-    housing: createDefaultHousingState(0),
+    housing: initialHousing,
     career: null,
     company: null,
     presidency: null,
@@ -1137,7 +1440,7 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     mutant: isMutant
       ? createInitialMutantState(config.mutantArchetype ?? 'soul_reaper', rng)
       : null,
-    stress: 15,
+    stress: initialStress,
     isFugitive: false,
     criminalRecord: 'none',
     pendingTrial: null,
@@ -1740,27 +2043,70 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       }
     }
 
-    // Age 18 family milestone gifts for Middle / Wealthy / Elite
+    // Childhood Family Dynamic Annual Effects (Ages 1-17)
+    if (age >= 1 && age <= 17) {
+      const dyn = next.familyDynamic ?? (next.isOrphan ? 'orphan' : 'loving');
+      if (dyn === 'loving') {
+        next.stats.happiness = clampStat(next.stats.happiness + 2);
+        next.stress = clampStat((next.stress ?? 15) - 2);
+      } else if (dyn === 'divorced') {
+        next.stress = clampStat((next.stress ?? 15) + 2);
+      } else if (dyn === 'abusive') {
+        next.stats.happiness = clampStat(next.stats.happiness - 4);
+        next.stress = clampStat((next.stress ?? 15) + 5);
+      } else if (dyn === 'orphan') {
+        next.stats.happiness = clampStat(next.stats.happiness - 3);
+        next.stress = clampStat((next.stress ?? 15) + 3);
+      }
+    }
+
+    // Age 18 family milestone gifts (or Emancipation Stipend for Orphan / Parentless)
     if (age === 18) {
-      const age18Gift =
-        next.familyBackground === 'elite'
-          ? 25000
-          : next.familyBackground === 'wealthy'
-          ? 8000
-          : next.familyBackground === 'middle'
-          ? 2000
-          : 0;
-      if (age18Gift > 0) {
-        next.cash += age18Gift;
-        next.stats.happiness = clampStat(next.stats.happiness + 6);
+      const dyn = next.familyDynamic ?? (next.isOrphan ? 'orphan' : 'loving');
+      const hasLivingParentsAt18 = next.relationships.some(
+        (p) => (p.role === 'mother' || p.role === 'father') && p.alive
+      );
+      if (dyn === 'orphan' || dyn === 'parentless' || !hasLivingParentsAt18) {
+        const emancipationStipendUsd = 600;
+        next.cash += emancipationStipendUsd;
+        if (next.housing) {
+          next.housing.livingWithParents = false;
+        }
         pushLog(
-          {
-            en: 'Coming-of-age family starter gift received!',
-            vi: 'Nhận quà mừng trưởng thành từ gia đình!',
-          },
-          'positive',
-          { icon: 'gift', amountUsd: age18Gift }
+          dyn === 'orphan'
+            ? {
+                en: 'Aged out of the orphanage at 18 and received a modest state emancipation stipend to start life on your own.',
+                vi: 'Tròn 18 tuổi rời khỏi trại trẻ mồ côi và nhận khoản trợ cấp tự lập ban đầu để bước vào đời.',
+              }
+            : {
+                en: 'Turned 18 without parents to lean on—you received a modest community independence stipend to help arrange your own housing.',
+                vi: 'Tròn 18 tuổi không có cha mẹ nương tựa—bạn nhận khoản hỗ trợ cộng đồng nhỏ để bắt đầu tự lập chỗ ở.',
+              },
+          'milestone',
+          { icon: 'gift', amountUsd: emancipationStipendUsd }
         );
+      } else {
+        const age18Gift =
+          next.familyBackground === 'elite'
+            ? 25000
+            : next.familyBackground === 'wealthy'
+            ? 8000
+            : next.familyBackground === 'middle'
+            ? 2000
+            : 0;
+        const effectiveGift = dyn === 'abusive' ? 0 : age18Gift;
+        if (effectiveGift > 0) {
+          next.cash += effectiveGift;
+          next.stats.happiness = clampStat(next.stats.happiness + 6);
+          pushLog(
+            {
+              en: 'Coming-of-age family starter gift received!',
+              vi: 'Nhận quà mừng trưởng thành từ gia đình!',
+            },
+            'positive',
+            { icon: 'gift', amountUsd: effectiveGift }
+          );
+        }
       }
     }
 
@@ -1780,16 +2126,25 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
 
   // 2b. Vietnam Tết Lucky Money (Lì Xì) — Ages 1 through 18
   if (next.countryCode === 'VN' && age >= 1 && age <= 18 && !inPrisonThisYear) {
-    const range = getLixiRangeUsd(next.familyBackground);
+    const dyn = next.familyDynamic ?? (next.isOrphan ? 'orphan' : 'loving');
+    const range =
+      dyn === 'orphan' || dyn === 'parentless'
+        ? { minUsd: 15, maxUsd: 25 }
+        : getLixiRangeUsd(next.familyBackground);
     const lixiUsd =
       range.minUsd + Math.floor(rng() * (range.maxUsd - range.minUsd + 1));
     next.cash += lixiUsd;
     next.stats.happiness = clampStat(next.stats.happiness + 2);
     pushLog(
-      {
-        en: 'Received annual Tết Lucky Money (Lì Xì)!',
-        vi: 'Nhận Lì Xì Tết đầu năm may mắn!',
-      },
+      dyn === 'orphan'
+        ? {
+            en: 'Received a warm community Tết Lucky Money (Lì Xì) envelope at the orphanage!',
+            vi: 'Nhận phong bao Lì Xì Tết từ các nhà hảo tâm ghé thăm trại trẻ!',
+          }
+        : {
+            en: 'Received annual Tết Lucky Money (Lì Xì)!',
+            vi: 'Nhận Lì Xì Tết đầu năm may mắn!',
+          },
       'positive',
       { icon: 'lixi', amountUsd: lixiUsd }
     );
@@ -2830,19 +3185,64 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     next.stats.looks = clampStat(next.stats.looks - 1);
   }
 
-  // Gentle childhood allowance
+  // Gentle childhood allowance (adjusted by family dynamic)
   if (age >= 7 && age <= 17 && !inPrisonThisYear) {
-    const allowance =
-      next.familyBackground === 'elite'
-        ? 1200
-        : next.familyBackground === 'wealthy'
-        ? 400
-        : next.familyBackground === 'middle'
-        ? 120
-        : next.familyBackground === 'average'
-        ? 60
-        : 15;
-    next.cash += allowance;
+    const dyn = next.familyDynamic ?? (next.isOrphan ? 'orphan' : 'loving');
+    if (dyn !== 'orphan' && dyn !== 'parentless') {
+      const baseAllowance =
+        next.familyBackground === 'elite'
+          ? 1200
+          : next.familyBackground === 'wealthy'
+          ? 400
+          : next.familyBackground === 'middle'
+          ? 120
+          : next.familyBackground === 'average'
+          ? 60
+          : 15;
+      const allowance = dyn === 'abusive' ? Math.round(baseAllowance * 0.4) : baseAllowance;
+      next.cash += allowance;
+    }
+  }
+
+  // 8a. Annual Appearance Ambient Feed Reactions (Looks < 30 or Looks > 70)
+  if (age >= 7 && !inPrisonThisYear && !next.godhood?.active) {
+    const inSchoolAmbient =
+      next.education.stage === 'elementary' ||
+      next.education.stage === 'high_school' ||
+      next.education.stage === 'university';
+    const hasCareerAmbient = Boolean(next.career && !next.career.retired);
+
+    if (next.stats.looks < 30) {
+      const ambientChance = next.stats.looks < 10 ? 0.65 : 0.45;
+      if (rng() < ambientChance) {
+        const pool =
+          next.stats.looks < 10 && rng() < 0.65
+            ? SEVERE_LOW_LOOKS_AMBIENT_LOGS
+            : LOW_LOOKS_AMBIENT_LOGS;
+        const deltaH = next.stats.looks < 10 ? -3 : -2;
+        const deltaS = next.stats.looks < 10 ? 3 : 2;
+        next.stats.happiness = clampStat(next.stats.happiness + deltaH);
+        next.stress = clampStat((next.stress ?? 15) + deltaS);
+        next.lastAppearanceAmbientAge = age;
+        pushLog(randomPick(pool, rng), 'negative', { icon: 'appearanceBullying' });
+      }
+    } else if (
+      next.stats.looks > 70 &&
+      ((inSchoolAmbient && age >= 11 && age <= 22) ||
+        (hasCareerAmbient && age >= 18 && age <= 60))
+    ) {
+      const ambientChance = next.stats.looks >= 90 ? 0.7 : 0.5;
+      if (rng() < ambientChance) {
+        const pool = inSchoolAmbient
+          ? HIGH_LOOKS_SCHOOL_AMBIENT_LOGS
+          : HIGH_LOOKS_WORK_AMBIENT_LOGS;
+        const deltaH = next.stats.looks >= 90 ? 3 : 2;
+        next.stats.happiness = clampStat(next.stats.happiness + deltaH);
+        next.stress = clampStat((next.stress ?? 15) - 1);
+        next.lastAppearanceAmbientAge = age;
+        pushLog(randomPick(pool, rng), 'positive', { icon: 'appearanceAdmiration' });
+      }
+    }
   }
 
   // 8b. Dynamic Rivals lifecycle
@@ -3406,12 +3806,23 @@ export function resolveEventChoice(
     );
   }
 
+  const outcomeFeedback = detectEventOutcomeFeedback({
+    feedbackCue: picked.feedbackCue,
+    text: resolvedOutcomeText,
+    tone,
+    healthDelta: picked.effects.health,
+    cashDelta: picked.effects.cash,
+    happinessDelta: picked.effects.happiness,
+    died: !next.alive,
+  });
+
   return {
     life: next,
     deltas,
     message: picked.text,
     tone,
     sound: !next.alive ? 'death' : tone === 'positive' ? 'positive' : 'negative',
+    outcomeFeedback,
   };
 }
 
@@ -3592,6 +4003,23 @@ export function performSchoolAction(
     }
     case 'askTuitionHelp': {
       next.actedThisYear.askTuitionHelp = true;
+      const dyn = next.familyDynamic ?? (next.isOrphan ? 'orphan' : 'loving');
+      const hasLivingParent = next.relationships.some(
+        (p) => (p.role === 'mother' || p.role === 'father') && p.alive
+      );
+      if (dyn === 'orphan' || dyn === 'parentless' || !hasLivingParent) {
+        const msg: LocalizedText = {
+          en: 'You have no living parents to ask for tuition assistance.',
+          vi: 'Bạn không còn cha mẹ để nhờ hỗ trợ học phí.',
+        };
+        return {
+          life: appendLog(next, msg, 'neutral'),
+          deltas: [],
+          message: msg,
+          tone: 'neutral',
+          sound: 'negative',
+        };
+      }
       const bg = next.familyBackground;
       if (bg === 'poor') {
         const msg: LocalizedText = {
@@ -3606,8 +4034,16 @@ export function performSchoolAction(
           sound: 'negative',
         };
       }
-      const chance =
+      const baseChance =
         bg === 'elite' ? 1 : bg === 'wealthy' ? 0.92 : bg === 'middle' ? 0.75 : 0.45;
+      const chance =
+        dyn === 'loving'
+          ? Math.min(1, baseChance * 1.15)
+          : dyn === 'divorced'
+          ? baseChance * 0.85
+          : dyn === 'abusive'
+          ? baseChance * 0.35
+          : baseChance;
       const amountUsd =
         bg === 'elite'
           ? 15000
@@ -5242,7 +5678,7 @@ export function askParentForMoney(
   };
   const parent = next.relationships.find((p) => p.id === parentId)!;
   const pctRequested = clampedAmount / Math.max(1, nw);
-  const chance = getAskMoneyAcceptanceChance(parent, clampedAmount);
+  const chance = getAskMoneyAcceptanceChance(parent, clampedAmount, life.familyDynamic);
 
   const parentLabel =
     parent.role === 'mother' ? { en: 'Mom', vi: 'Mẹ' } : { en: 'Dad', vi: 'Bố' };
@@ -5928,6 +6364,16 @@ export function renovateProperty(life: LifeState, uid: string): ActionResult {
       sound: 'negative',
     };
   }
+  if (typeof target.lastRenovatedAge === 'number' && life.age - target.lastRenovatedAge < 3) {
+    const yearsLeft = 3 - (life.age - target.lastRenovatedAge);
+    const msg: LocalizedText = {
+      en: `${target.name.en} was renovated recently. You can renovate it again in ${yearsLeft} ${
+        yearsLeft === 1 ? 'year' : 'years'
+      }.`,
+      vi: `${target.name.vi} vừa mới được cải tạo gần đây. Bạn có thể cải tạo lại sau ${yearsLeft} năm nữa.`,
+    };
+    return { life, deltas: [], message: msg, tone: 'negative', sound: 'negative' };
+  }
   const cost = getRenovationCost(target);
   if (life.cash < cost) {
     const msg: LocalizedText = {
@@ -5939,7 +6385,7 @@ export function renovateProperty(life: LifeState, uid: string): ActionResult {
 
   const applied = applyStatDelta(life, { cash: -cost, happiness: 5 });
   const next = applied.next;
-  const newValue = Math.round(target.currentValue * 1.18);
+  const newValue = Math.round(target.currentValue * 1.08);
   const newYield = Math.min(0.115, Number(((target.rentYieldPct ?? 0.075) + 0.012).toFixed(4)));
 
   next.assets = next.assets.map((a) =>
@@ -5949,14 +6395,15 @@ export function renovateProperty(life: LifeState, uid: string): ActionResult {
           currentValue: newValue,
           condition: 100,
           renovationCount: (a.renovationCount ?? 0) + 1,
+          lastRenovatedAge: life.age,
           rentYieldPct: newYield,
         }
       : a
   );
 
   const msg: LocalizedText = {
-    en: `Renovated ${target.name.en}! Property value +18% and rent yield increased!`,
-    vi: `Đã cải tạo ${target.name.vi}! Giá trị tăng +18% và tỷ suất cho thuê tăng lên!`,
+    en: `Renovated ${target.name.en}! Condition restored to 100%, property value +8%, and rent yield increased!`,
+    vi: `Đã cải tạo ${target.name.vi}! Khôi phục tình trạng 100%, giá trị tăng +8% và tỷ suất cho thuê tăng lên!`,
   };
   return {
     life: appendLog(next, msg, 'milestone', undefined, { icon: 'renovate' }),
@@ -5972,12 +6419,19 @@ export function sellAsset(life: LifeState, uid: string): ActionResult {
   if (!asset) {
     return { life, deltas: [], message: { en: 'Asset not found.', vi: 'Không tìm thấy tài sản.' }, tone: 'negative', sound: 'negative' };
   }
-  const { next, deltas } = applyStatDelta(life, { cash: asset.currentValue });
+  const isRealEstate = asset.category === 'realestate';
+  const proceeds = isRealEstate ? Math.round(asset.currentValue * 0.94) : asset.currentValue;
+  const { next, deltas } = applyStatDelta(life, { cash: proceeds });
   next.assets = next.assets.filter((a) => a.uid !== uid);
-  const msg: LocalizedText = {
-    en: `Sold ${asset.name.en} at market value.`,
-    vi: `Bạn đã bán ${asset.name.vi} theo giá thị trường.`,
-  };
+  const msg: LocalizedText = isRealEstate
+    ? {
+        en: `Sold ${asset.name.en} after a 6% broker & closing fee.`,
+        vi: `Bạn đã bán ${asset.name.vi} (đã trừ 6% phí môi giới & sang tên).`,
+      }
+    : {
+        en: `Sold ${asset.name.en} at market value.`,
+        vi: `Bạn đã bán ${asset.name.vi} theo giá thị trường.`,
+      };
   return { life: appendLog(next, msg, 'positive'), deltas, message: msg, tone: 'positive', sound: 'positive' };
 }
 
@@ -7417,23 +7871,47 @@ export function rentHousingTier(
     rentCoveredThisYearByParent: false,
   };
 
-  const msg: LocalizedText = {
-    en: `Signed an annual residential lease for ${tier.name.en}. Annual rent will be billed at year-end.`,
-    vi: `Đã ký hợp đồng thuê năm cho ${tier.name.vi}. Tiền thuê sẽ được quyết toán vào cuối mỗi năm.`,
-  };
+  const escapingAbusiveHome =
+    life.familyDynamic === 'abusive' &&
+    life.age >= 18 &&
+    !life.storyFlags?.escaped_abusive_home;
+  const baseHappinessDelta = Math.min(6, tier.happinessBonus + 2);
+  const totalHappinessDelta = baseHappinessDelta + (escapingAbusiveHome ? 6 : 0);
+  const stressReliefDelta = escapingAbusiveHome ? -14 : 0;
+
+  const msg: LocalizedText = escapingAbusiveHome
+    ? {
+        en: `Signed an annual lease for ${tier.name.en} and finally broke free from your abusive childhood home! A huge weight lifted off your shoulders.`,
+        vi: `Đã ký hợp đồng thuê năm cho ${tier.name.vi} và chính thức thoát khỏi mái nhà đầy áp lực tuổi thơ! Gánh nặng tinh thần như được trút bỏ hoàn toàn.`,
+      }
+    : {
+        en: `Signed an annual residential lease for ${tier.name.en}. Annual rent will be billed at year-end.`,
+        vi: `Đã ký hợp đồng thuê năm cho ${tier.name.vi}. Tiền thuê sẽ được quyết toán vào cuối mỗi năm.`,
+      };
 
   const next: LifeState = {
     ...life,
     housing: nextHousing,
+    storyFlags: escapingAbusiveHome
+      ? { ...(life.storyFlags ?? {}), escaped_abusive_home: true }
+      : life.storyFlags,
+    stress: clampStat((life.stress ?? 15) + stressReliefDelta),
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + Math.min(6, tier.happinessBonus + 2)),
+      happiness: clampStat(life.stats.happiness + totalHappinessDelta),
     },
   };
 
+  const rentDeltas: FloatingStatPill[] = [
+    { id: makeId('d'), stat: 'happiness', delta: totalHappinessDelta },
+  ];
+  if (stressReliefDelta !== 0) {
+    rentDeltas.push({ id: makeId('d'), stat: 'stress', delta: stressReliefDelta });
+  }
+
   return {
     life: appendLog(next, msg, 'positive', undefined, { icon: tier.icon }),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: Math.min(6, tier.happinessBonus + 2) }],
+    deltas: rentDeltas,
     message: msg,
     tone: 'positive',
     sound: 'positive',
@@ -7494,23 +7972,48 @@ export function leaveParentsHome(life: LifeState): ActionResult {
       sound: 'click',
     };
   }
-  const msg: LocalizedText = {
-    en: 'Moved out of your parents’ home to pursue independent living. Rent or purchase a home in Assets.',
-    vi: 'Bạn đã dọn ra khỏi nhà gia đình để sống tự lập. Hãy thuê hoặc mua nhà trong mục Tài sản.',
-  };
+  const escapingAbusiveHome =
+    life.familyDynamic === 'abusive' &&
+    life.age >= 18 &&
+    !life.storyFlags?.escaped_abusive_home;
+  const msg: LocalizedText = escapingAbusiveHome
+    ? {
+        en: 'You finally walked out of your abusive childhood home to start a peaceful, independent life (-14 Stress, +6 Happiness).',
+        vi: 'Bạn đã chính thức rời khỏi ngôi nhà tuổi thơ đầy tổn thương để sống tự lập bình yên (-14 Căng thẳng, +6 Hạnh phúc).',
+      }
+    : {
+        en: 'Moved out of your parents’ home to pursue independent living. Rent or purchase a home in Assets.',
+        vi: 'Bạn đã dọn ra khỏi nhà gia đình để sống tự lập. Hãy thuê hoặc mua nhà trong mục Tài sản.',
+      };
   const next: LifeState = {
     ...life,
     housing: {
       ...prevHousing,
       livingWithParents: false,
     },
+    storyFlags: escapingAbusiveHome
+      ? { ...(life.storyFlags ?? {}), escaped_abusive_home: true }
+      : life.storyFlags,
+    stress: clampStat((life.stress ?? 15) + (escapingAbusiveHome ? -14 : 0)),
+    stats: {
+      ...life.stats,
+      happiness: clampStat(life.stats.happiness + (escapingAbusiveHome ? 6 : 0)),
+    },
   };
+  const moveDeltas: FloatingStatPill[] = escapingAbusiveHome
+    ? [
+        { id: makeId('d'), stat: 'stress', delta: -14 },
+        { id: makeId('d'), stat: 'happiness', delta: 6 },
+      ]
+    : [];
   return {
-    life: appendLog(next, msg, 'neutral', undefined, { icon: 'rentApartment' }),
-    deltas: [],
+    life: appendLog(next, msg, escapingAbusiveHome ? 'positive' : 'neutral', undefined, {
+      icon: 'rentApartment',
+    }),
+    deltas: moveDeltas,
     message: msg,
-    tone: 'neutral',
-    sound: 'click',
+    tone: escapingAbusiveHome ? 'positive' : 'neutral',
+    sound: escapingAbusiveHome ? 'positive' : 'click',
     icon: 'rentApartment',
     title: { en: 'Independent Living', vi: 'Ra Ở Riêng Tự Lập' },
   };

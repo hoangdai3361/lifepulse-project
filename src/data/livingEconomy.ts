@@ -483,6 +483,13 @@ export function canBegParentsToStay(life: LifeState): {
   reason?: 'in_university' | 'no_living_parents' | 'already_kicked_out';
   avgParentRelationship: number;
 } {
+  if (
+    life.isOrphan ||
+    life.familyDynamic === 'orphan' ||
+    life.familyDynamic === 'parentless'
+  ) {
+    return { allowed: false, reason: 'no_living_parents', avgParentRelationship: 0 };
+  }
   const livingParents = life.relationships.filter(
     (p) => (p.role === 'mother' || p.role === 'father') && p.alive
   );
@@ -507,17 +514,22 @@ export function canBegParentsToStay(life: LifeState): {
 
 /**
  * Probability that parents agree to let their 18-year-old child stay at home.
- * Strictly proportional to living parents' average relationship:
- * - 100 relationship => 95%
- * - 50 relationship  => 50%
- * - 0 relationship   => 5%
- * Returns 0 if attending university or no living parents exist.
+ * Strictly proportional to living parents' average relationship, adjusted by familyDynamic.
  */
 export function getBegParentsToStayChance(life: LifeState): number {
   const eligibility = canBegParentsToStay(life);
   if (!eligibility.allowed) return 0;
   const rel = Math.max(0, Math.min(100, eligibility.avgParentRelationship));
-  return Math.max(0.05, Math.min(0.95, Math.round((0.05 + (rel / 100) * 0.9) * 100) / 100));
+  const base = 0.05 + (rel / 100) * 0.9;
+  const dynamicAdj =
+    life.familyDynamic === 'loving'
+      ? 0.08
+      : life.familyDynamic === 'divorced'
+      ? -0.06
+      : life.familyDynamic === 'abusive'
+      ? -0.35
+      : 0;
+  return Math.max(0.05, Math.min(0.97, Math.round((base + dynamicAdj) * 100) / 100));
 }
 
 // ============================================================================
@@ -529,7 +541,14 @@ export function getParentRentApprovalChance(
   annualRentUsd: number,
   life: LifeState
 ): number {
-  if (!parent.alive) return 0;
+  if (
+    !parent.alive ||
+    life.isOrphan ||
+    life.familyDynamic === 'orphan' ||
+    life.familyDynamic === 'parentless'
+  ) {
+    return 0;
+  }
   const income = Math.max(0, parent.annualIncome ?? 0);
   const netWorth = Math.max(0, parent.netWorth ?? 0);
   const financialCapacity = income * 0.45 + netWorth * 0.12;
@@ -557,10 +576,22 @@ export function getParentRentApprovalChance(
     burdenRatio <= 0.05
       ? 0.6 + relNorm * 0.4
       : 0.35 + relNorm * 0.65;
-  const studentBonus =
-    life.education.stage === 'university' || Boolean(life.education.activePostgrad) ? 0.14 : 0;
+  const isStudent =
+    life.education.stage === 'university' || Boolean(life.education.activePostgrad);
+  const studentBonus = isStudent ? 0.14 : 0;
+  const dynamicAdj =
+    life.familyDynamic === 'loving'
+      ? 0.1
+      : life.familyDynamic === 'divorced'
+      ? -0.08
+      : life.familyDynamic === 'abusive'
+      ? -0.38
+      : 0;
 
-  return Math.max(0.01, Math.min(0.99, Number((affordabilityScore * relFactor + studentBonus).toFixed(2))));
+  return Math.max(
+    0.01,
+    Math.min(0.99, Number((affordabilityScore * relFactor + studentBonus + dynamicAdj).toFixed(2)))
+  );
 }
 
 // ============================================================================
@@ -610,9 +641,16 @@ export function computeAnnualLivingBreakdown(params: {
   const spec = COUNTRY_LIVING_COSTS[cc];
   const crisisMult = energyShockActive ? 1.2 : 1.0;
 
-  // Childhood (<18), living with parents, or prison: parents/state cover basic living expenses
+  // Childhood (<18), living with parents, prison, or graduating orphanage/state care at exact Age 18 before housing choice: basic living expenses are covered
+  const graduatingStateCareAt18 =
+    life.age === 18 &&
+    housingSituation === 'homeless' &&
+    (life.isOrphan || life.familyDynamic === 'orphan' || life.familyDynamic === 'parentless');
   const independentLiving =
-    life.age >= 18 && housingSituation !== 'parents' && housingSituation !== 'prison';
+    life.age >= 18 &&
+    housingSituation !== 'parents' &&
+    housingSituation !== 'prison' &&
+    !graduatingStateCareAt18;
 
   let groceriesUsd = 0;
   let gymMembershipUsd = 0;

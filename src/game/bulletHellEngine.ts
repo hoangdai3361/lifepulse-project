@@ -22,8 +22,20 @@ import type {
   MutantArchetype,
   PantheonDemigod,
 } from '../types';
-import { clampStat, formatPowerNumber, makeId } from '../utils/format';
+import {
+  clampStat,
+  formatPowerNumber,
+  getYearlyActionCount,
+  makeId,
+  withIncrementedYearlyAction,
+} from '../utils/format';
 import { ensureMutantState } from './mutantEngine';
+
+export const BULLET_HELL_WAVE_REWARD_ACTION_KEY = 'bullet_hell_wave_reward';
+
+export function hasClaimedBulletHellWaveRewardThisYear(life: LifeState): boolean {
+  return getYearlyActionCount(life, BULLET_HELL_WAVE_REWARD_ACTION_KEY) >= 1;
+}
 
 export type BulletHellThreatGrade =
   | 'MODERATE'
@@ -885,15 +897,42 @@ export function resolveBulletHellOutcome(
     };
   }
 
+  const isCityAssault = Boolean(citySpec && req?.reason === 'city_assault');
+  const alreadyRewardedWaveThisYear =
+    !isCityAssault && hasClaimedBulletHellWaveRewardThisYear(life);
+
+  if (options?.manualClear === false && alreadyRewardedWaveThisYear) {
+    const blockedMsg: LocalizedText = {
+      en: 'You already claimed a bullet-hell wave reward this year. Age up to auto-resolve again.',
+      vi: 'Bạn đã hoàn thành và nhận thưởng đợt càn quét trong năm nay. Hãy sang tuổi mới để tự động xử lý tiếp.',
+    };
+    return {
+      life,
+      deltas: [],
+      message: blockedMsg,
+      tone: 'negative',
+      sound: 'negative',
+      icon: 'bulletHell',
+      title: { en: 'Completed This Year', vi: 'Đã hoàn thành trong năm nay' },
+      launchContainmentEscape: false,
+    };
+  }
+
   if (outcome === 'victory') {
     const grazeBonus = 1 + Math.min(0.25, (options?.grazes ?? 0) * 0.01);
-    const isCityAssault = Boolean(citySpec && req?.reason === 'city_assault');
+    const rewardEligible = isCityAssault || !alreadyRewardedWaveThisYear;
     const basePowerReward = isCityAssault && citySpec ? citySpec.soulPowerYield : spec.powerReward;
-    const powerGain = Math.round(
-      basePowerReward * arch.soulGainMultiplier * grazeBonus * (0.95 + rng() * 0.15)
-    );
-    const salvageUsd = isCityAssault && citySpec ? citySpec.cashPlunderUsd : spec.cashSalvageUsd;
-    const healthRestore = spec.healthRestoreOnWin;
+    const powerGain = rewardEligible
+      ? Math.round(
+          basePowerReward * arch.soulGainMultiplier * grazeBonus * (0.95 + rng() * 0.15)
+        )
+      : 0;
+    const salvageUsd = rewardEligible
+      ? isCityAssault && citySpec
+        ? citySpec.cashPlunderUsd
+        : spec.cashSalvageUsd
+      : 0;
+    const healthRestore = rewardEligible ? spec.healthRestoreOnWin : 0;
     const threatInc = isCityAssault && citySpec ? citySpec.threatJump : 12 + tier * 3;
     const clearedSet = new Set(m.clearedBulletHellTiers ?? []);
     if (options?.manualClear !== false) {
@@ -916,7 +955,8 @@ export function resolveBulletHellOutcome(
               'vi'
             )} Sức mạnh và chiếm đoạt kho dự trữ thành phố.`,
           }
-        : {
+        : rewardEligible
+        ? {
             en: `Victory over ${spec.name.en}! Absorbed +${formatPowerNumber(
               powerGain,
               'en'
@@ -925,10 +965,20 @@ export function resolveBulletHellOutcome(
               powerGain,
               'vi'
             )} Sức mạnh, hồi +${healthRestore}% Sức khỏe và thu giữ tài nguyên công nghệ quân sự.`,
+          }
+        : {
+            en: `Victory over ${spec.name.en}! Yearly wave reward already claimed this year—age up for next year's salvage payout.`,
+            vi: `Chiến thắng trước ${spec.name.vi}! Phần thưởng đợt càn quét năm nay đã nhận—hãy sang tuổi mới để tiếp tục nhận thưởng.`,
           };
+
+    const nextYearlyCounts =
+      !isCityAssault && rewardEligible
+        ? withIncrementedYearlyAction(life, BULLET_HELL_WAVE_REWARD_ACTION_KEY)
+        : life.yearlyActionCounts;
 
     const nextLife: LifeState = {
       ...life,
+      yearlyActionCounts: nextYearlyCounts,
       cash: life.cash + salvageUsd,
       sanity: clampStat(nextSanityBase - (isCityAssault ? 10 : 4)),
       isInsane: life.isInsane || clampStat(nextSanityBase - (isCityAssault ? 10 : 4)) === 0,
@@ -952,19 +1002,20 @@ export function resolveBulletHellOutcome(
           age: life.age,
           tone: 'milestone',
           icon: isCityAssault ? 'cityDestroy' : 'bulletHell',
-          amountUsd: salvageUsd,
+          amountUsd: salvageUsd > 0 ? salvageUsd : undefined,
           text: msg,
         },
       ],
     };
 
+    const victoryDeltas: FloatingStatPill[] = [];
+    if (powerGain > 0) victoryDeltas.push({ id: makeId('d'), stat: 'power', delta: powerGain });
+    if (healthRestore > 0) victoryDeltas.push({ id: makeId('d'), stat: 'health', delta: healthRestore });
+    if (salvageUsd > 0) victoryDeltas.push({ id: makeId('d'), stat: 'cash', delta: salvageUsd });
+
     return {
       life: nextLife,
-      deltas: [
-        { id: makeId('d'), stat: 'power', delta: powerGain },
-        { id: makeId('d'), stat: 'health', delta: healthRestore },
-        { id: makeId('d'), stat: 'cash', delta: salvageUsd },
-      ],
+      deltas: victoryDeltas,
       message: msg,
       tone: 'milestone',
       sound: 'positive',

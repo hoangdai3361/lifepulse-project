@@ -228,7 +228,7 @@ export function getDefaultSaveData(): AppSaveData {
   };
 }
 
-function normalizeLifeState(raw: unknown): LifeState | null {
+export function normalizeLifeState(raw: unknown): LifeState | null {
   if (!raw || typeof raw !== 'object') return null;
   const life = raw as Partial<LifeState> & { familyBackground?: string };
   if (
@@ -277,6 +277,19 @@ function normalizeLifeState(raw: unknown): LifeState | null {
       : rawBg === 'modest'
       ? 'poor'
       : 'average';
+
+  const rawDynamic = life.familyDynamic;
+  const normalizedFamilyDynamic: NonNullable<LifeState['familyDynamic']> =
+    rawDynamic === 'loving' ||
+    rawDynamic === 'divorced' ||
+    rawDynamic === 'abusive' ||
+    rawDynamic === 'parentless' ||
+    rawDynamic === 'orphan'
+      ? rawDynamic
+      : life.isOrphan
+      ? 'orphan'
+      : 'loving';
+  const normalizedIsOrphan = Boolean(life.isOrphan || normalizedFamilyDynamic === 'orphan');
 
   const existingInvMap = new Map(
     rawInvestments
@@ -451,6 +464,8 @@ function normalizeLifeState(raw: unknown): LifeState | null {
     actedThisYear: life.actedThisYear && typeof life.actedThisYear === 'object' ? life.actedThisYear : {},
     createdAtIso: typeof life.createdAtIso === 'string' ? life.createdAtIso : new Date().toISOString(),
     familyBackground: normalizedBg,
+    familyDynamic: normalizedFamilyDynamic,
+    isOrphan: normalizedIsOrphan,
     karma: typeof life.karma === 'number' ? clampStat(life.karma) : 60,
     isMutant: Boolean(life.isMutant),
     sanity: typeof life.sanity === 'number' ? clampStat(life.sanity) : 100,
@@ -836,6 +851,25 @@ function normalizeLifeState(raw: unknown): LifeState | null {
       typeof life.lastMultiStageEventAge === 'number' && Number.isFinite(life.lastMultiStageEventAge)
         ? Math.floor(life.lastMultiStageEventAge)
         : -99,
+    lastAppearanceEventAge:
+      typeof life.lastAppearanceEventAge === 'number' && Number.isFinite(life.lastAppearanceEventAge)
+        ? Math.floor(life.lastAppearanceEventAge)
+        : -99,
+    lastAppearanceAmbientAge:
+      typeof life.lastAppearanceAmbientAge === 'number' && Number.isFinite(life.lastAppearanceAmbientAge)
+        ? Math.floor(life.lastAppearanceAmbientAge)
+        : -99,
+    appearanceRecentIds: (() => {
+      const clean: Record<string, number> = {};
+      if (life.appearanceRecentIds && typeof life.appearanceRecentIds === 'object') {
+        for (const [k, v] of Object.entries(life.appearanceRecentIds)) {
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            clean[k] = Math.floor(v);
+          }
+        }
+      }
+      return clean;
+    })(),
     personalCredibility:
       typeof life.personalCredibility === 'number' && Number.isFinite(life.personalCredibility)
         ? clampStat(life.personalCredibility)
@@ -1380,6 +1414,10 @@ function normalizeLifeState(raw: unknown): LifeState | null {
             ...a,
             housingStatus: a.housingStatus === 'rent_out' ? 'rent_out' : 'live_in',
             renovationCount: typeof a.renovationCount === 'number' ? a.renovationCount : 0,
+            lastRenovatedAge:
+              typeof a.lastRenovatedAge === 'number' && Number.isFinite(a.lastRenovatedAge)
+                ? Math.floor(a.lastRenovatedAge)
+                : undefined,
             rentYieldPct: typeof a.rentYieldPct === 'number' ? a.rentYieldPct : 0.075,
           }
         : a

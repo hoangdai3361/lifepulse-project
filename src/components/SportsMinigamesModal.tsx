@@ -389,7 +389,9 @@ export const SportsMinigameCanvasModal: React.FC<SportsMinigameCanvasModalProps>
     };
   }, []);
 
-  // Main 60fps Canvas loop mounted once per modal open; state lives in local closures/refs
+  const startLoopRef = useRef<(() => void) | null>(null);
+
+  // Main 60fps Canvas loop mounted once per modal open; RAF runs only while actively playing
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -1304,20 +1306,47 @@ export const SportsMinigameCanvasModal: React.FC<SportsMinigameCanvasModalProps>
     };
 
     const loop = (now: number) => {
+      if (phaseRef.current !== 'playing') {
+        rafId = 0;
+        renderScene();
+        return;
+      }
       const dt = Math.min((now - prevTs) / 1000, 0.05);
       prevTs = now;
       stepSimulation(dt);
       renderScene();
+      if (phaseRef.current === 'playing') {
+        rafId = requestAnimationFrame(loop);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const startLoop = () => {
+      if (rafId || phaseRef.current !== 'playing') return;
+      prevTs = performance.now();
       rafId = requestAnimationFrame(loop);
     };
 
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
+    startLoopRef.current = startLoop;
+    renderScene();
+    if (phaseRef.current === 'playing') {
+      startLoop();
+    }
+
+    return () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      startLoopRef.current = null;
+    };
   }, [request]);
 
   const handleStart = () => {
     phaseRef.current = 'playing';
     setPhase('playing');
+    startLoopRef.current?.();
   };
 
   return (

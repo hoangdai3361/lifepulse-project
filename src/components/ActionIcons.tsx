@@ -4171,6 +4171,78 @@ function renderBadge(name: ActionIconName): React.ReactNode {
           <path d="M11.5 29C10 24.5 10.5 19.5 13 16M36.5 29C38 24.5 37.5 19.5 35 16" fill="none" stroke="#FDE047" strokeWidth="2" strokeLinecap="round" />
         </>
       );
+
+    case 'appearanceBullying':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#450A0A" />
+          <circle cx="24" cy="24" r="20" fill="#B91C1C" stroke="#FCA5A5" strokeWidth="1.5" />
+          {/* Fractured hand mirror + harsh jagged bolt */}
+          <ellipse cx="22.5" cy="21" rx="9.5" ry="11" fill="#E2E8F0" stroke="#1E293B" strokeWidth="1.6" />
+          <path d="M22.5 32V38.5" stroke="#FDE68A" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M19 14L23.5 20.5L19.5 24.5L25.5 30.5" fill="none" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M26 15.5L23.5 20.5L28.5 22.5" fill="none" stroke="#991B1B" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="34.5" cy="14.5" r="4.8" fill="#FEF08A" stroke="#7F1D1D" strokeWidth="1.3" />
+          <path d="M34.5 12V15.2M34.5 17.2H34.51" stroke="#991B1B" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
+
+    case 'appearanceCyberbully':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#2E1065" />
+          <circle cx="24" cy="24" r="20" fill="#6D28D9" stroke="#DDD6FE" strokeWidth="1.5" />
+          {/* Smartphone with cracked screen & toxic speech bubble */}
+          <rect x="13.5" y="11" width="15" height="26" rx="3" fill="#0F172A" stroke="#C4B5FD" strokeWidth="1.5" />
+          <rect x="15.5" y="14.2" width="11" height="18.5" rx="1.4" fill="#38BDF8" />
+          <path d="M17.5 17L21.5 22L18.5 25.5L23.5 30.5" fill="none" stroke="#F43F5E" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="21" cy="35" r="1.2" fill="#E2E8F0" />
+          <path d="M24.5 12H35.5C37 12 38 13.1 38 14.5V20.5C38 21.9 37 23 35.5 23H31L27.5 26.2V23H24.5C23 23 22 21.9 22 20.5V14.5C22 13.1 23 12 24.5 12Z" fill="#F43F5E" stroke="#FFF1F2" strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M26 16.5H34M26 19.3H31.5" stroke="#FFFFFF" strokeWidth="1.7" strokeLinecap="round" />
+        </>
+      );
+
+    case 'appearanceLoveLetter':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#881337" />
+          <circle cx="24" cy="24" r="20" fill="#FB7185" stroke="#FFE4E6" strokeWidth="1.6" />
+          {/* Blush envelope + crimson wax heart seal + sparkles */}
+          <rect x="10.5" y="16" width="27" height="19" rx="3" fill="#FFF1F2" stroke="#9F1239" strokeWidth="1.5" />
+          <path d="M11.5 17.5L24 26.5L36.5 17.5" fill="none" stroke="#F43F5E" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M24 29.2C24 29.2 19 26.1 19 22.8C19 21 20.4 19.8 22 19.8C23 19.8 23.7 20.4 24 21.1C24.3 20.4 25 19.8 26 19.8C27.6 19.8 29 21 29 22.8C29 26.1 24 29.2 24 29.2Z" fill="#E11D48" stroke="#FFFFFF" strokeWidth="1" />
+          <path d="M14 11.5L15 13.5L17 14.5L15 15.5L14 17.5L13 15.5L11 14.5L13 13.5Z" fill="#FDE047" />
+          <path d="M35 9.5L35.8 11.2L37.5 12L35.8 12.8L35 14.5L34.2 12.8L32.5 12L34.2 11.2Z" fill="#FEF08A" />
+        </>
+      );
+
+    case 'appearanceAdmiration':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#0C4A6E" />
+          <circle cx="24" cy="24" r="20" fill="#0284C7" stroke="#FDE047" strokeWidth="1.8" />
+          {/* Radiant starlight crown & glowing diamond burst */}
+          <polygon points="24,10 27.6,18.2 36.5,19 29.8,24.8 31.8,33.5 24,28.8 16.2,33.5 18.2,24.8 11.5,19 20.4,18.2" fill="#FACC15" stroke="#FEF9C3" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="24" cy="22.5" r="4" fill="#FFFFFF" opacity="0.92" />
+          <path d="M13 13L14.8 14.8M35 13L33.2 14.8M24 34.5V37.5" stroke="#BAE6FD" strokeWidth="1.9" strokeLinecap="round" />
+        </>
+      );
+
+    case 'appearanceWorkplaceRomance':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#1E1B4B" />
+          <circle cx="24" cy="24" r="20" fill="#4338CA" stroke="#C7D2FE" strokeWidth="1.5" />
+          {/* Office badge + rose heart + jealous whisper spark */}
+          <rect x="11.5" y="15.5" width="18" height="21" rx="3" fill="#F8FAFC" stroke="#312E81" strokeWidth="1.5" />
+          <rect x="17" y="12.5" width="7" height="4" rx="1.3" fill="#F59E0B" />
+          <circle cx="20.5" cy="22.5" r="3.4" fill="#6366F1" />
+          <path d="M15.5 31.5C15.5 28.8 17.7 27 20.5 27C23.3 27 25.5 28.8 25.5 31.5" fill="#818CF8" />
+          <circle cx="33.5" cy="18.5" r="6.2" fill="#F43F5E" stroke="#FFE4E6" strokeWidth="1.4" />
+          <path d="M33.5 21.8C33.5 21.8 30.2 19.7 30.2 17.5C30.2 16.3 31.1 15.5 32.1 15.5C32.8 15.5 33.3 15.9 33.5 16.4C33.7 15.9 34.2 15.5 34.9 15.5C35.9 15.5 36.8 16.3 36.8 17.5C36.8 19.7 33.5 21.8 33.5 21.8Z" fill="#FFFFFF" />
+          <path d="M31.5 29.5H36.5M33 32.5H37" stroke="#FDE047" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
   }
 }
 

@@ -304,7 +304,7 @@ export interface CompanyForSale {
 }
 
 export const COMPANIES_FOR_SALE: CompanyForSale[] = [
-  // Tier 1: Small / Private Ventures ($250K - $2M)
+  // Tier 1: Small / Private Ventures ($950K - $3M)
   {
     id: 'buyout_roastery',
     tier: 'small',
@@ -316,8 +316,8 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 95_000,
     cashReservesUsd: 90_000,
     employees: 16,
-    valuationUsd: 420_000,
-    askingPriceUsd: 320_000,
+    valuationUsd: 1_050_000,
+    askingPriceUsd: 970_000,
     marketSharePct: 1.4,
   },
   {
@@ -331,8 +331,8 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 260_000,
     cashReservesUsd: 240_000,
     employees: 24,
-    valuationUsd: 1_450_000,
-    askingPriceUsd: 1_200_000,
+    valuationUsd: 1_830_000,
+    askingPriceUsd: 1_690_000,
     marketSharePct: 2.2,
   },
   {
@@ -346,11 +346,11 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 410_000,
     cashReservesUsd: 380_000,
     employees: 42,
-    valuationUsd: 2_300_000,
-    askingPriceUsd: 1_950_000,
+    valuationUsd: 3_100_000,
+    askingPriceUsd: 2_850_000,
     marketSharePct: 3.1,
   },
-  // Tier 2: Mid-Cap Companies ($10M - $100M)
+  // Tier 2: Mid-Cap Companies ($25M - $165M)
   {
     id: 'buyout_fintech_mid',
     tier: 'midcap',
@@ -362,8 +362,8 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 3_800_000,
     cashReservesUsd: 4_200_000,
     employees: 145,
-    valuationUsd: 18_500_000,
-    askingPriceUsd: 15_000_000,
+    valuationUsd: 29_200_000,
+    askingPriceUsd: 26_850_000,
     marketSharePct: 6.4,
   },
   {
@@ -377,8 +377,8 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 10_500_000,
     cashReservesUsd: 12_000_000,
     employees: 320,
-    valuationUsd: 54_000_000,
-    askingPriceUsd: 45_000_000,
+    valuationUsd: 82_000_000,
+    askingPriceUsd: 75_500_000,
     marketSharePct: 11.2,
   },
   {
@@ -392,11 +392,11 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 21_000_000,
     cashReservesUsd: 24_000_000,
     employees: 510,
-    valuationUsd: 108_000_000,
-    askingPriceUsd: 92_000_000,
+    valuationUsd: 161_000_000,
+    askingPriceUsd: 148_000_000,
     marketSharePct: 14.5,
   },
-  // Tier 3: Mega-Cap Enterprises ($500M - $10B+)
+  // Tier 3: Mega-Cap Enterprises ($1.3B - $12B+)
   {
     id: 'buyout_gaming_mega',
     tier: 'megacap',
@@ -408,8 +408,8 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 175_000_000,
     cashReservesUsd: 210_000_000,
     employees: 2400,
-    valuationUsd: 890_000_000,
-    askingPriceUsd: 750_000_000,
+    valuationUsd: 1_445_000_000,
+    askingPriceUsd: 1_330_000_000,
     marketSharePct: 24.0,
   },
   {
@@ -423,8 +423,8 @@ export const COMPANIES_FOR_SALE: CompanyForSale[] = [
     netProfitUsd: 1_450_000_000,
     cashReservesUsd: 2_100_000_000,
     employees: 14500,
-    valuationUsd: 10_500_000_000,
-    askingPriceUsd: 8_500_000_000,
+    valuationUsd: 12_150_000_000,
+    askingPriceUsd: 11_200_000_000,
     marketSharePct: 38.5,
   },
 ];

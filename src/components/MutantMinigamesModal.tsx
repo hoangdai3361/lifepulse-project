@@ -27,6 +27,11 @@ const SoulSiphonReflexGame: React.FC<{
   const finishedRef = useRef(false);
   const statsRef = useRef({ hits: 0, attempts: 0, perfects: 0 });
   const radiusRef = useRef(110);
+  const onFinishRef = useRef(onFinish);
+
+  useEffect(() => {
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
 
   useEffect(() => {
     let raf = 0;
@@ -53,7 +58,7 @@ const SoulSiphonReflexGame: React.FC<{
         finishedRef.current = true;
         const s = statsRef.current;
         const acc = s.attempts > 0 ? Math.min(100, Math.round((s.hits / s.attempts) * 100)) : 35;
-        onFinish(acc, s.perfects);
+        onFinishRef.current(acc, s.perfects);
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -61,7 +66,7 @@ const SoulSiphonReflexGame: React.FC<{
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [onFinish]);
+  }, []);
 
   const handleTap = () => {
     if (finishedRef.current) return;
@@ -169,6 +174,11 @@ const GeneticStabilizeGame: React.FC<{
   const playerRef = useRef({ freq: 2.2, amp: 32 });
   const syncAccRef = useRef({ alignedMs: 0, totalMs: 0 });
   const finishedRef = useRef(false);
+  const onFinishRef = useRef(onFinish);
+
+  useEffect(() => {
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
 
   useEffect(() => {
     playerRef.current = { freq: playerFreq, amp: playerAmp };
@@ -251,7 +261,7 @@ const GeneticStabilizeGame: React.FC<{
 
       if (rem <= 0 && !finishedRef.current) {
         finishedRef.current = true;
-        onFinish(pct);
+        onFinishRef.current(pct);
         return;
       }
       raf = requestAnimationFrame(tick);
@@ -259,7 +269,7 @@ const GeneticStabilizeGame: React.FC<{
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [onFinish]);
+  }, []);
 
   return (
     <div className="space-y-3">
@@ -346,6 +356,11 @@ const MindInfiltrationGame: React.FC<{
   const [tracePct, setTracePct] = useState(0);
   const finishedRef = useRef(false);
   const traceRef = useRef(0);
+  const onFinishRef = useRef(onFinish);
+
+  useEffect(() => {
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -354,11 +369,11 @@ const MindInfiltrationGame: React.FC<{
       setTracePct(Math.round(traceRef.current));
       if (traceRef.current >= 100) {
         finishedRef.current = true;
-        onFinish(false, 100);
+        onFinishRef.current(false, 100);
       }
     }, 500);
     return () => window.clearInterval(id);
-  }, [onFinish]);
+  }, []);
 
   const head = path[path.length - 1];
   const visitedSet = new Set(path.map(([r, c]) => `${r},${c}`));

@@ -3143,7 +3143,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     title: { en: 'Banh Mi & Taco Pop-Up', vi: 'Hùn Vốn Xe Đồ Ăn Lưu Động' },
     prompt: {
       en: 'A chef friend invites you to co-fund a weekend fusion food cart near the night market ({usd:2000}).',
-      vi: 'Một người bạn đầu bếp rủ bạn góp {usd:2000000000}ở xe đồ ăn fusion bán cuối tuần gần chợ đêm.',
+      vi: 'Một người bạn đầu bếp rủ bạn góp {usd:2000} mở xe đồ ăn fusion bán cuối tuần gần chợ đêm.',
     },
     choices: [
       {
@@ -5634,7 +5634,7 @@ export const LIFE_EVENTS: GameEvent[] = [
       },
       {
         id: 'double_down_nft',
-        label: { en: 'Wire {usd:5000} for the Golden Lobster NFT', vi: 'Chuyển {usd:5000000000}úc luôn NFT Tôm Hùm Vàng' },
+        label: { en: 'Wire {usd:5000} for the Golden Lobster NFT', vi: 'Chuyển {usd:5000} múc luôn NFT Tôm Hùm Vàng' },
         outcomes: [
           {
             weight: 25,
@@ -5978,7 +5978,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     title: { en: 'Sidewalk Iced-Tea Startup Pitch', vi: 'Ý Tưởng Khởi Nghiệp Quán Trà Chanh' },
     prompt: {
       en: 'While sitting on tiny plastic stools drinking lemon iced tea, two energetic friends pitch opening a trendy street beverage kiosk together.',
-      vi: 'Ngồi ghế nhựa vỉa hè uống trà chanh, hai người bạn rủ bạn hùn vốn {usd:1500000000}ở chuỗi ki-ốt đồ uống bắt trend.',
+      vi: 'Ngồi ghế nhựa vỉa hè uống trà chanh, hai người bạn rủ bạn hùn vốn {usd:1500} mở chuỗi ki-ốt đồ uống bắt trend.',
     },
     choices: [
       {

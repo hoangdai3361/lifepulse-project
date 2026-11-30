@@ -1084,7 +1084,7 @@ export const ENCOUNTER_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
           },
           {
             id: 'martial_counter',
-            label: { en: 'Deflect the blade wrist with disciplined Martial Arts', vi: 'Áp dụng thế võ khóa cổ tay tước dao' },
+            label: { en: 'Deflect the blade wrist with a sharp counter-lock', vi: 'Né đường dao và khóa gọn cổ tay tước hung khí' },
             qualificationTag: 'martial_arts',
             outcomes: [
               {
@@ -1933,7 +1933,7 @@ export const ENCOUNTER_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
           },
           {
             id: 'martial_takedown',
-            label: { en: 'Break the lapel grip with a clean Martial Arts hip throw', vi: 'Phá thế túm áo bằng đòn quật hông võ thuật' },
+            label: { en: 'Break the lapel grip with a swift hip throw', vi: 'Phá thế túm áo bằng cú quật hông dứt khoát' },
             qualificationTag: 'martial_arts',
             outcomes: [
               {
@@ -2341,7 +2341,7 @@ export const ENCOUNTER_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
         choices: [
           {
             id: 'desperate_fight_back',
-            label: { en: 'Commit everything to a disciplined Martial Arts / physical counter', vi: 'Dồn toàn lực tung đòn võ thuật và thể lực phản kích' },
+            label: { en: 'Commit everything to an all-out physical counter', vi: 'Dồn toàn lực tung đòn phản kích trực diện' },
             qualificationTag: 'martial_arts',
             outcomes: [
               {
@@ -2721,7 +2721,7 @@ export const ENCOUNTER_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
           },
           {
             id: 'martial_restrain',
-            label: { en: 'Neutralize the lunge cleanly with a Martial Arts wrist lock', vi: 'Khóa tay khống chế gọn gàng bằng kỹ thuật Võ thuật' },
+            label: { en: 'Neutralize the lunge cleanly with a swift wrist lock', vi: 'Khóa cổ tay khống chế gọn gàng cú lao tới' },
             qualificationTag: 'martial_arts',
             outcomes: [
               {

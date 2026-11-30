@@ -222,10 +222,27 @@ export const MartialArtsTournamentModal: React.FC<MartialArtsTournamentModalProp
     []
   );
 
+  const enemyLungeTimerRef = useRef<number | null>(null);
+  const enemyHurtTimerRef = useRef<number | null>(null);
+  const playerHurtTimerRef = useRef<number | null>(null);
+  const playerLungeTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     return () => {
       if (impactTimerRef.current !== null) {
         window.clearTimeout(impactTimerRef.current);
+      }
+      if (enemyLungeTimerRef.current !== null) {
+        window.clearTimeout(enemyLungeTimerRef.current);
+      }
+      if (enemyHurtTimerRef.current !== null) {
+        window.clearTimeout(enemyHurtTimerRef.current);
+      }
+      if (playerHurtTimerRef.current !== null) {
+        window.clearTimeout(playerHurtTimerRef.current);
+      }
+      if (playerLungeTimerRef.current !== null) {
+        window.clearTimeout(playerLungeTimerRef.current);
       }
     };
   }, []);
@@ -318,7 +335,11 @@ export const MartialArtsTournamentModal: React.FC<MartialArtsTournamentModalProp
         enemyAtkTimerRef.current = 0;
         setEnemyAttackProgress(0);
         setEnemyLunging(true);
-        window.setTimeout(() => setEnemyLunging(false), 180);
+        if (enemyLungeTimerRef.current !== null) window.clearTimeout(enemyLungeTimerRef.current);
+        enemyLungeTimerRef.current = window.setTimeout(() => {
+          setEnemyLunging(false);
+          enemyLungeTimerRef.current = null;
+        }, 180);
 
         const rawEnemyDmg = currentEnemy.atk;
         const wasGuarding = guardActiveRef.current;
@@ -336,7 +357,11 @@ export const MartialArtsTournamentModal: React.FC<MartialArtsTournamentModalProp
           setEnemyHp(nextEHp);
           setStamina((s) => Math.min(100, s + 25));
           setEnemyHurt(true);
-          window.setTimeout(() => setEnemyHurt(false), 180);
+          if (enemyHurtTimerRef.current !== null) window.clearTimeout(enemyHurtTimerRef.current);
+          enemyHurtTimerRef.current = window.setTimeout(() => {
+            setEnemyHurt(false);
+            enemyHurtTimerRef.current = null;
+          }, 180);
           triggerImpactPop(`COUNTER -${counterDmg}`, 'guard');
           soundEngine.playPositive();
           setLastFeedback({
@@ -375,7 +400,11 @@ export const MartialArtsTournamentModal: React.FC<MartialArtsTournamentModalProp
           playerHpRef.current = nextPHp;
           setPlayerHp(nextPHp);
           setPlayerHurt(true);
-          window.setTimeout(() => setPlayerHurt(false), 200);
+          if (playerHurtTimerRef.current !== null) window.clearTimeout(playerHurtTimerRef.current);
+          playerHurtTimerRef.current = window.setTimeout(() => {
+            setPlayerHurt(false);
+            playerHurtTimerRef.current = null;
+          }, 200);
           triggerImpactPop(`-${rawEnemyDmg} HP`, 'enemy');
           soundEngine.playNegative();
           setLastFeedback({
@@ -419,7 +448,11 @@ export const MartialArtsTournamentModal: React.FC<MartialArtsTournamentModalProp
 
     const quality = evaluateVovinamStrike(markerRef.current);
     setPlayerLunging(true);
-    window.setTimeout(() => setPlayerLunging(false), 180);
+    if (playerLungeTimerRef.current !== null) window.clearTimeout(playerLungeTimerRef.current);
+    playerLungeTimerRef.current = window.setTimeout(() => {
+      setPlayerLunging(false);
+      playerLungeTimerRef.current = null;
+    }, 180);
 
     if (heavy) {
       setStamina((s) => Math.max(0, s - 40));
@@ -447,7 +480,11 @@ export const MartialArtsTournamentModal: React.FC<MartialArtsTournamentModalProp
       setStamina((s) => Math.min(100, s + 15));
     }
     setEnemyHurt(true);
-    window.setTimeout(() => setEnemyHurt(false), 180);
+    if (enemyHurtTimerRef.current !== null) window.clearTimeout(enemyHurtTimerRef.current);
+    enemyHurtTimerRef.current = window.setTimeout(() => {
+      setEnemyHurt(false);
+      enemyHurtTimerRef.current = null;
+    }, 180);
 
     if (quality === 'crit') {
       soundEngine.playEscapeVictory();

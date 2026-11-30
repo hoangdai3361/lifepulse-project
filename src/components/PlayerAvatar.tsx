@@ -92,8 +92,8 @@ const AvatarFaceSvg: React.FC<{
   // Head geometry tailored by age, gender, and attractiveness tier
   const getHeadPath = (): string => {
     if (isDeformed) {
-      // Uncanny warped asymmetric skull + protruding cranial lump + jagged jaw
-      return 'M 32 45 C 27 29, 44 19, 63 22 C 79 20, 91 31, 88 49 C 90 64, 83 78, 72 86 C 63 92, 54 90, 46 88 C 35 84, 30 70, 31 56 C 29 52, 30 48, 32 45 Z';
+      // Grounded severely unattractive human silhouette: asymmetric cheeks, recessed weak chin & heavy lower jowls
+      return 'M 32 49 C 31 30, 44 22, 60 22 C 77 22, 88 31, 87 51 C 89 67, 84 80, 72 85 C 65 89, 55 89, 47 85 C 35 81, 30 68, 32 49 Z';
     }
     if (isBaby) {
       return 'M 31 55 C 31 32, 43 24, 60 24 C 77 24, 89 32, 89 55 C 89 76, 78 88, 60 88 C 42 88, 31 76, 31 55 Z';
@@ -438,19 +438,15 @@ const AvatarFaceSvg: React.FC<{
       case 'deformed_sparse':
         return (
           <g>
-            {/* Patchy, sparse uncanny hair strands */}
+            {/* Unkempt, greasy, thinning human hairline with unruly stray strands */}
             <path
-              d="M 33 43 C 33 34, 37 28, 42 26 C 40 33, 38 38, 35 44 Z"
+              d="M 31 47 C 30 33, 36 22, 46 21 C 50 28, 55 31, 60 29 C 65 31, 70 28, 75 21 C 84 22, 90 33, 89 47 C 86 39, 82 35, 76 35 C 72 31, 67 34, 60 32 C 53 34, 47 31, 43 35 C 37 35, 34 39, 31 47 Z"
               fill={palette.hairBase}
             />
             <path
-              d="M 85 43 C 86 35, 83 29, 78 26 C 80 32, 82 38, 84 44 Z"
-              fill={palette.hairBase}
-            />
-            <path
-              d="M 52 22 C 54 15, 57 18, 56 23 M 61 21 C 63 14, 67 16, 65 22 M 68 23 C 71 17, 74 20, 72 25"
+              d="M 35 25 L 30 20 M 44 21 L 42 15 M 62 24 L 64 17 M 77 22 L 83 18 M 85 31 L 91 28"
               stroke={palette.hairBase}
-              strokeWidth="1.9"
+              strokeWidth="2.1"
               strokeLinecap="round"
               fill="none"
             />
@@ -516,11 +512,11 @@ const AvatarFaceSvg: React.FC<{
   const renderEyesAndBrows = () => {
     const leftEyeX = isDeformed ? 46 : 47;
     const rightEyeX = isDeformed ? 74 : 73;
-    const leftEyeY = isDeformed ? 51 : isUgly ? 52 : isBaby ? 55 : 53;
-    const rightEyeY = isDeformed ? 56 : isUgly ? 54.5 : isBaby ? 55 : 53;
+    const leftEyeY = isDeformed ? 52 : isUgly ? 52 : isBaby ? 55 : 53;
+    const rightEyeY = isDeformed ? 54.5 : isUgly ? 54.5 : isBaby ? 55 : 53;
 
-    const leftEyeR = isBaby ? 5.2 : isDeformed ? 6.1 : isChadStacy || isModel ? 4.4 : 4.2;
-    const rightEyeR = isBaby ? 5.2 : isDeformed ? 3.5 : isUgly ? 3.7 : leftEyeR;
+    const leftEyeR = isBaby ? 5.2 : isDeformed ? 4.3 : isChadStacy || isModel ? 4.4 : 4.2;
+    const rightEyeR = isBaby ? 5.2 : isDeformed ? 3.4 : isUgly ? 3.7 : leftEyeR;
 
     const eyeGlowFilter = status.isMutant || status.isGod ? `url(#${uid}-eyeglow)` : undefined;
 
@@ -528,18 +524,18 @@ const AvatarFaceSvg: React.FC<{
       <g>
         {/* Heavy eye bags / tired under-eye shadows */}
         {profile.hasEyeBags && (
-          <g opacity={isDeformed ? 0.65 : 0.45}>
+          <g opacity={isDeformed ? 0.6 : 0.45}>
             <path
-              d={`M ${leftEyeX - 6} ${leftEyeY + 5} Q ${leftEyeX} ${leftEyeY + 9} ${leftEyeX + 6} ${leftEyeY + 5}`}
-              stroke="#5b536b"
-              strokeWidth={isDeformed ? 2.6 : 1.9}
+              d={`M ${leftEyeX - 6} ${leftEyeY + 4.8} Q ${leftEyeX} ${leftEyeY + 8.6} ${leftEyeX + 6} ${leftEyeY + 4.8}`}
+              stroke="#6b5d75"
+              strokeWidth={isDeformed ? 2.4 : 1.9}
               strokeLinecap="round"
               fill="none"
             />
             <path
-              d={`M ${rightEyeX - 6} ${rightEyeY + 5} Q ${rightEyeX} ${rightEyeY + 9} ${rightEyeX + 6} ${rightEyeY + 5}`}
-              stroke="#5b536b"
-              strokeWidth={isDeformed ? 2.6 : 1.9}
+              d={`M ${rightEyeX - 6} ${rightEyeY + 4.8} Q ${rightEyeX} ${rightEyeY + 8.6} ${rightEyeX + 6} ${rightEyeY + 4.8}`}
+              stroke="#6b5d75"
+              strokeWidth={isDeformed ? 2.4 : 1.9}
               strokeLinecap="round"
               fill="none"
             />
@@ -549,15 +545,9 @@ const AvatarFaceSvg: React.FC<{
         {/* Sclera */}
         {isDeformed ? (
           <>
-            {/* Bulging off-level left eye + drooping right eye */}
-            <circle cx={leftEyeX} cy={leftEyeY} r={leftEyeR + 1.5} fill="#e6ebd8" stroke="#64746a" strokeWidth="1.2" />
-            <ellipse cx={rightEyeX} cy={rightEyeY} rx={rightEyeR + 2} ry={rightEyeR - 0.5} fill="#dfe4d2" stroke="#64746a" strokeWidth="1.2" />
-            {/* Bloodshot veins */}
-            <path
-              d={`M ${leftEyeX - 6} ${leftEyeY - 1} L ${leftEyeX - 3} ${leftEyeY}`}
-              stroke="#b91c1c"
-              strokeWidth="0.9"
-            />
+            {/* Tired, uneven human eyes with drooping lids */}
+            <ellipse cx={leftEyeX} cy={leftEyeY} rx="5.5" ry="3.8" fill="#f8f6f2" stroke={palette.skinShadow} strokeWidth="0.9" />
+            <ellipse cx={rightEyeX} cy={rightEyeY} rx="5.1" ry="3.1" fill="#f8f6f2" stroke={palette.skinShadow} strokeWidth="0.9" />
           </>
         ) : (
           <>
@@ -580,39 +570,44 @@ const AvatarFaceSvg: React.FC<{
 
         {/* Irises */}
         <circle
-          cx={isDeformed ? leftEyeX + 1.2 : leftEyeX}
+          cx={isDeformed ? leftEyeX + 0.6 : leftEyeX}
           cy={leftEyeY}
-          r={isDeformed ? 3.5 : isBaby ? 3.6 : 2.9}
+          r={isDeformed ? 2.6 : isBaby ? 3.6 : 2.9}
           fill={palette.eyeColor}
           filter={eyeGlowFilter}
         />
         <circle
-          cx={isDeformed ? rightEyeX - 1.5 : rightEyeX}
+          cx={isDeformed ? rightEyeX - 0.8 : rightEyeX}
           cy={rightEyeY}
-          r={isDeformed ? 2.1 : isBaby ? 3.6 : 2.9}
+          r={isDeformed ? 2.3 : isBaby ? 3.6 : 2.9}
           fill={palette.eyeColor}
           filter={eyeGlowFilter}
         />
 
         {/* Pupils */}
         <circle
-          cx={isDeformed ? leftEyeX + 1.4 : leftEyeX}
+          cx={isDeformed ? leftEyeX + 0.6 : leftEyeX}
           cy={leftEyeY}
-          r={isDeformed ? 2.1 : isBaby ? 1.9 : 1.4}
+          r={isDeformed ? 1.3 : isBaby ? 1.9 : 1.4}
           fill={status.isGod ? '#fef3c7' : '#0f172a'}
         />
         <circle
-          cx={isDeformed ? rightEyeX - 1.5 : rightEyeX}
+          cx={isDeformed ? rightEyeX - 0.8 : rightEyeX}
           cy={rightEyeY}
-          r={isDeformed ? 1.0 : isBaby ? 1.9 : 1.4}
+          r={isDeformed ? 1.2 : isBaby ? 1.9 : 1.4}
           fill={status.isGod ? '#fef3c7' : '#0f172a'}
         />
 
-        {/* Luminous catchlights (omitted or dim for deformed) */}
-        {!isDeformed && (
+        {/* Luminous catchlights (dim for severely unattractive tired eyes) */}
+        {!isDeformed ? (
           <>
             <circle cx={leftEyeX + 1.2} cy={leftEyeY - 1.3} r={isBaby || isChadStacy ? 1.25 : 0.9} fill="#ffffff" />
             <circle cx={rightEyeX + 1.2} cy={rightEyeY - 1.3} r={isBaby || isChadStacy ? 1.25 : 0.9} fill="#ffffff" />
+          </>
+        ) : (
+          <>
+            <circle cx={leftEyeX + 0.8} cy={leftEyeY - 0.9} r="0.55" fill="#ffffff" opacity="0.65" />
+            <circle cx={rightEyeX + 0.5} cy={rightEyeY - 0.9} r="0.5" fill="#ffffff" opacity="0.6" />
           </>
         )}
 
@@ -646,8 +641,9 @@ const AvatarFaceSvg: React.FC<{
         {/* Eyebrows */}
         {isDeformed ? (
           <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
-            <path d="M 38 43 Q 46 39 53 45" strokeWidth="2.8" />
-            <path d="M 67 48 Q 74 52 82 46" strokeWidth="2.1" />
+            {/* Thick bushy uneven human unibrow */}
+            <path d="M 37 44 Q 48 42 59 46" strokeWidth="3.6" />
+            <path d="M 59 46 Q 71 42.5 83 47.5" strokeWidth="3.2" />
           </g>
         ) : isUgly ? (
           <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
@@ -692,13 +688,21 @@ const AvatarFaceSvg: React.FC<{
   const renderNose = () => {
     if (isDeformed) {
       return (
-        <path
-          d="M 59 50 C 55 58, 67 64, 62 68 C 58 70, 53 67, 55 64"
-          fill={palette.skinShadow}
-          stroke="#596152"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
+        <g>
+          {/* Prominent crooked bulbous human nose */}
+          <path
+            d="M 58 49 C 54 57, 52 64, 57 68 C 62 70, 69 67, 66 61 C 64 56, 62 52, 58 49 Z"
+            fill={palette.skinShadow}
+            opacity="0.58"
+          />
+          <path
+            d="M 58 49 L 55 64 C 57 68, 65 69, 67 63"
+            stroke={palette.skinShadow}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            fill="none"
+          />
+        </g>
       );
     }
     if (isUgly) {
@@ -775,14 +779,21 @@ const AvatarFaceSvg: React.FC<{
     if (isDeformed) {
       return (
         <g>
-          {/* Jagged crooked mouth with misaligned teeth */}
+          {/* Sour downturned human frown with slightly crooked teeth */}
           <path
-            d="M 46 74 Q 54 71 60 76 Q 67 79 75 72 Q 70 81 60 80 Q 50 81 46 74 Z"
-            fill="#2c1d24"
+            d="M 48 78 Q 59 71.5 72 77.5"
+            stroke={palette.lipColor}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            fill="none"
           />
-          <rect x="52" y="74" width="3" height="3.2" rx="0.5" fill="#d9d6b8" />
-          <rect x="60" y="75.5" width="2.8" height="3" rx="0.5" fill="#c9c4a3" />
-          <rect x="66" y="74" width="3" height="2.8" rx="0.5" fill="#d9d6b8" />
+          <path
+            d="M 54 76.5 Q 60 74.2 66 76.5"
+            stroke="#e8e2d5"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            fill="none"
+          />
         </g>
       );
     }
@@ -1069,8 +1080,8 @@ const AvatarFaceSvg: React.FC<{
         <path
           d={getHeadPath()}
           fill={`url(#${uid}-skin)`}
-          stroke={isDeformed ? '#6e7863' : palette.skinShadow}
-          strokeWidth={isDeformed ? 1.5 : 1.1}
+          stroke={palette.skinShadow}
+          strokeWidth="1.2"
         />
 
         {/* 6. Cheekbones, Blush, Age Wrinkles, Blemishes & Scars */}
@@ -1110,16 +1121,24 @@ const AvatarFaceSvg: React.FC<{
           </g>
         )}
 
-        {/* Skin blemishes / Teen acne / Ugly blotches */}
+        {/* Skin blemishes / Teen acne / Severe acne scars for < 10 looks */}
         {profile.hasBlemishes && (
-          <g opacity={isDeformed ? 0.65 : 0.55}>
+          <g opacity={isDeformed ? 0.72 : 0.55}>
             <circle cx="43" cy="64" r="1.6" fill="#b94e4e" />
             <circle cx="46" cy="68" r="1.2" fill="#c95b5b" />
             <circle cx="76" cy="66" r="1.5" fill="#b94e4e" />
-            {isUgly && (
+            {(isUgly || isDeformed) && (
               <>
                 <circle cx="53" cy="39" r="1.4" fill="#a85252" />
                 <ellipse cx="75" cy="60" rx="3.4" ry="2.2" fill="#a16c6c" opacity="0.45" />
+              </>
+            )}
+            {isDeformed && (
+              <>
+                <circle cx="40" cy="68" r="1.3" fill="#a84848" />
+                <circle cx="69" cy="38" r="1.5" fill="#b35353" />
+                <circle cx="79" cy="70" r="1.2" fill="#a84848" />
+                <ellipse cx="44" cy="71" rx="2.8" ry="1.8" fill="#9c6464" opacity="0.4" />
               </>
             )}
           </g>

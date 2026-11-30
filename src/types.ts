@@ -416,7 +416,23 @@ export type ActionIconName =
   | 'tourneyProvince'
   | 'tourneyNational'
   | 'tourneyGlobal'
-  | 'modelScout';
+  | 'modelScout'
+  | 'appearanceBullying'
+  | 'appearanceCyberbully'
+  | 'appearanceLoveLetter'
+  | 'appearanceAdmiration'
+  | 'appearanceWorkplaceRomance';
+
+export type FamilyDynamicType =
+  | 'loving'
+  | 'divorced'
+  | 'abusive'
+  | 'parentless'
+  | 'orphan';
+
+export type EventVisualTone = 'danger' | 'good' | 'ordinary';
+
+export type EventOutcomeFeedbackKind = 'ouch' | 'disappointed' | 'none';
 
 export type RelationshipRole =
   | 'mother'
@@ -909,6 +925,7 @@ export interface OwnedAsset {
   purchasedAge: number;
   housingStatus?: PropertyHousingStatus;
   renovationCount?: number;
+  lastRenovatedAge?: number;
   rentYieldPct?: number;
   haunted?: boolean;
   countryCode?: string;
@@ -1257,6 +1274,7 @@ export interface EventOutcome {
     clearAudit?: boolean;
     fleeCountry?: boolean;
   };
+  feedbackCue?: EventOutcomeFeedbackKind;
 }
 
 export interface EventChoice {
@@ -1285,6 +1303,7 @@ export interface GameEvent {
     | 'mutant';
   icon: ActionIconName;
   dangerCue?: DangerCueType;
+  eventTone?: EventVisualTone;
   title: LocalizedText;
   prompt: LocalizedText;
   requiresJob?: boolean;
@@ -1393,9 +1412,12 @@ export interface MultiStageEventOutcome {
   addBestFriend?: boolean;
   addSchoolRival?: boolean;
   addSchoolLover?: boolean;
+  acceptConfession?: boolean;
+  setAdoptedFamily?: boolean;
   riskPartnerBreakupChance?: number;
   unlockAlumniReferral?: boolean;
   sellHauntedDiscountPct?: number;
+  feedbackCue?: EventOutcomeFeedbackKind;
   tone?: 'neutral' | 'positive' | 'negative' | 'milestone' | 'crime';
 }
 
@@ -1429,6 +1451,7 @@ export type MultiStageEventCategory =
   | 'daily_family_senior'
   | 'school_life'
   | 'family_life'
+  | 'appearance'
   | 'legacy_upgraded';
 
 export type Age18ModalStage =
@@ -1443,13 +1466,17 @@ export interface MultiStageEventSpec {
   category: MultiStageEventCategory;
   icon: ActionIconName;
   dangerCue?: DangerCueType;
+  eventTone?: EventVisualTone;
   title: LocalizedText;
   minAge: number;
   maxAge: number;
+  minLooks?: number;
+  maxLooks?: number;
   totalStages: number;
   entryNodeId: string;
   isFollowUpArc?: boolean;
   requiredSchoolBand?: SchoolLifeBand;
+  requiresFamilyDynamic?: FamilyDynamicType | FamilyDynamicType[];
   requiresLivingParent?: boolean;
   requiresAgingParentMinAge?: number;
   requiresLivingFamilyOrSibling?: boolean;
@@ -1477,6 +1504,7 @@ export interface ActiveMultiStageEventState {
   icon: ActionIconName;
   category: MultiStageEventCategory;
   dangerCue?: DangerCueType;
+  eventTone?: EventVisualTone;
   currentNodeId: string;
   stageNumber: number;
   totalStages: number;
@@ -1850,6 +1878,8 @@ export interface LifeState {
   countryCode: string;
   cityName: LocalizedText;
   familyBackground: LifeClass;
+  familyDynamic?: FamilyDynamicType;
+  isOrphan?: boolean;
   age: number;
   alive: boolean;
   causeOfDeath: LocalizedText | null;
@@ -1929,6 +1959,9 @@ export interface LifeState {
   poltergeistCurseYears?: number;
   lastSpecialEncounterAge?: number;
   lastMultiStageEventAge?: number;
+  lastAppearanceEventAge?: number;
+  lastAppearanceAmbientAge?: number;
+  appearanceRecentIds?: Record<string, number>;
   // Corporate Credibility & Bankruptcy Carryover
   personalCredibility?: number; // 0 - 100
   bankruptcyDebtUsd?: number; // Remaining post-bankruptcy personal liability (USD)

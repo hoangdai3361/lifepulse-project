@@ -60,14 +60,14 @@ export const WorldNewsTicker: React.FC<WorldNewsTickerProps> = ({
   const barSurfaceClass = isMutantMode
     ? 'w-full border-b px-3 py-1.5 bg-zinc-950/95 border-purple-900/70 hover:bg-zinc-900'
     : uiTheme === 'editorial'
-    ? 'mx-2.5 mt-2 rounded-xl border border-slate-700/80 px-3 py-1.5 bg-slate-800 text-slate-100 hover:bg-slate-700/95 shadow-2xs'
+    ? 'w-full border-b border-slate-700/80 px-3 py-1.5 bg-slate-800 text-slate-100 hover:bg-slate-700/95'
     : uiTheme === 'midnight'
     ? 'w-full border-b border-slate-800/90 px-3 py-1.5 bg-[#090E1A] text-slate-100 hover:bg-[#101828]'
     : uiTheme === 'pink'
-    ? 'mx-2.5 mt-2 rounded-2xl border border-[#9D174D] px-3 py-2 bg-[#6D1B4B] text-pink-50 hover:bg-[#831843] shadow-xs'
+    ? 'w-full border-b border-[#9D174D] px-3 py-1.5 bg-[#6D1B4B] text-pink-50 hover:bg-[#831843]'
     : uiTheme === 'bitlife'
     ? 'w-full border-b border-[#0E182B] px-3 py-1.5 bg-[#1B2B44] text-slate-100 hover:bg-[#223656]'
-    : 'mx-2.5 mt-2 rounded-2xl border border-[#1E3A7A] px-3 py-2 bg-[#102A5C] text-white hover:bg-[#163675] shadow-xs';
+    : 'w-full border-b border-[#1E3A7A] px-3 py-1.5 bg-[#102A5C] text-white hover:bg-[#163675]';
 
   return (
     <>

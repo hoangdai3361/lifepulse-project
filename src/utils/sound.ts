@@ -11,9 +11,37 @@ export type EncounterAlertDangerType =
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private disappointedAudio: HTMLAudioElement | null = null;
+
+  constructor() {
+    this.preloadDisappointedAudio();
+  }
+
+  private preloadDisappointedAudio() {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    if (this.disappointedAudio) return;
+    try {
+      const audio = new Audio('/sfx/disappointed.mp4');
+      audio.preload = 'auto';
+      audio.volume = 0.7;
+      this.disappointedAudio = audio;
+    } catch {
+      this.disappointedAudio = null;
+    }
+  }
 
   public setMuted(muted: boolean) {
     this.muted = muted;
+    if (this.disappointedAudio) {
+      this.disappointedAudio.muted = muted;
+      if (muted) {
+        try {
+          this.disappointedAudio.pause();
+        } catch {
+          // ignore
+        }
+      }
+    }
   }
 
   public isMuted(): boolean {
@@ -573,6 +601,136 @@ class SoundEngine {
   }
 
   /**
+   * Visceral physical injury / damage "OUCH!" stinger (~0.38s).
+   * Punchy body thud + rapid descending vocal-formant sweep + crisp transient crunch.
+   */
+  public playDamageOuchSfx() {
+    if (this.muted) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.95, now);
+    master.connect(ctx.destination);
+
+    // 1. Heavy low-end physical impact thud
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(165, now);
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+    thudGain.gain.setValueAtTime(0.24, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    thud.connect(thudGain);
+    thudGain.connect(master);
+    thud.start(now);
+    thud.stop(now + 0.17);
+
+    // 2. Vocal-like descending "oof / ouch" formant sweep
+    const formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass';
+    formant.frequency.setValueAtTime(680, now + 0.02);
+    formant.frequency.exponentialRampToValueAtTime(210, now + 0.28);
+    formant.Q.setValueAtTime(3.2, now + 0.02);
+    formant.connect(master);
+
+    const voice = ctx.createOscillator();
+    const voiceGain = ctx.createGain();
+    voice.type = 'sawtooth';
+    voice.frequency.setValueAtTime(260, now + 0.015);
+    voice.frequency.exponentialRampToValueAtTime(105, now + 0.29);
+    voiceGain.gain.setValueAtTime(0.001, now + 0.015);
+    voiceGain.gain.linearRampToValueAtTime(0.14, now + 0.035);
+    voiceGain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+    voice.connect(voiceGain);
+    voiceGain.connect(formant);
+    voice.start(now + 0.015);
+    voice.stop(now + 0.33);
+
+    // 3. Sharp crunch impact transient
+    const noiseBuf = this.createNoiseBuffer(ctx, 0.085);
+    if (noiseBuf) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1150, now);
+      bp.Q.setValueAtTime(1.4, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.11, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(master);
+      noise.start(now);
+      noise.stop(now + 0.085);
+    }
+  }
+
+  /**
+   * Synthesized comedic descending brass "wah-wah-waaah" fallback when MP4 playback is unavailable.
+   */
+  private playDisappointedSynthFallback() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [
+      { freq: 311.13, start: 0.0, dur: 0.28 },
+      { freq: 293.66, start: 0.3, dur: 0.28 },
+      { freq: 277.18, start: 0.6, dur: 0.28 },
+      { freq: 261.63, start: 0.9, dur: 0.58 },
+    ];
+    notes.forEach(({ freq, start, dur }, idx) => {
+      const t0 = now + start;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(idx === 3 ? 850 : 1100, t0);
+      filter.frequency.exponentialRampToValueAtTime(340, t0 + dur);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t0);
+      if (idx === 3) {
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.9, t0 + dur);
+      }
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.085, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    });
+  }
+
+  /**
+   * Plays /sfx/disappointed.mp4 on scams, rejections, and missed opportunities,
+   * respecting mute state and running safely as a no-op in Node/headless tests.
+   */
+  public playDisappointedSfx() {
+    if (this.muted || typeof window === 'undefined') return;
+    this.preloadDisappointedAudio();
+    if (this.disappointedAudio) {
+      try {
+        this.disappointedAudio.muted = this.muted;
+        this.disappointedAudio.currentTime = 0;
+        const playPromise = this.disappointedAudio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            this.playDisappointedSynthFallback();
+          });
+        }
+        return;
+      } catch {
+        // Fall back cleanly to Web Audio synth
+      }
+    }
+    this.playDisappointedSynthFallback();
+  }
+
+  /**
    * Unified danger alert router:
    * - 'killer' | 'murder' | 'stalker' -> playDangerKillerSfx()
    * - 'ghost' | 'paranormal' -> playDangerGhostSfx()
@@ -611,6 +769,8 @@ export const playPlayerHit = () => soundEngine.playPlayerHit();
 export const playDangerKillerSfx = () => soundEngine.playDangerKillerSfx();
 export const playDangerGhostSfx = () => soundEngine.playDangerGhostSfx();
 export const playDangerCrimeSfx = () => soundEngine.playDangerCrimeSfx();
+export const playDamageOuchSfx = () => soundEngine.playDamageOuchSfx();
+export const playDisappointedSfx = () => soundEngine.playDisappointedSfx();
 export const playEncounterAlertSfx = (dangerType?: EncounterAlertDangerType | null) =>
   soundEngine.playEncounterAlertSfx(dangerType);
 

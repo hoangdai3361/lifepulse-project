@@ -296,6 +296,15 @@ const MartialTimingView: React.FC<{
   const dirRef = useRef(1);
   const enemyChargeMsRef = useRef(0);
   const finishedRef = useRef(false);
+  const enemyAnimTimerRef = useRef<number | null>(null);
+  const playerAnimTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (enemyAnimTimerRef.current !== null) window.clearTimeout(enemyAnimTimerRef.current);
+      if (playerAnimTimerRef.current !== null) window.clearTimeout(playerAnimTimerRef.current);
+    };
+  }, []);
 
   const won = enemyHp <= 0;
   const lost = !won && playerHp <= 0;
@@ -332,9 +341,11 @@ const MartialTimingView: React.FC<{
         setEnemyLunge(true);
         setPlayerHitFlash(true);
         setFeedback('enemy_hit');
-        window.setTimeout(() => {
+        if (enemyAnimTimerRef.current !== null) window.clearTimeout(enemyAnimTimerRef.current);
+        enemyAnimTimerRef.current = window.setTimeout(() => {
           setEnemyLunge(false);
           setPlayerHitFlash(false);
+          enemyAnimTimerRef.current = null;
         }, 220);
         setPlayerHp((hp) => Math.max(0, hp - VOVINAM_DUEL_SPEC.enemyDmg));
       }
@@ -359,9 +370,11 @@ const MartialTimingView: React.FC<{
       result === 'crit' ? VOVINAM_DUEL_SPEC.critPlayerDmg : VOVINAM_DUEL_SPEC.basePlayerDmg;
     setPlayerLunge(true);
     setEnemyHitFlash(true);
-    window.setTimeout(() => {
+    if (playerAnimTimerRef.current !== null) window.clearTimeout(playerAnimTimerRef.current);
+    playerAnimTimerRef.current = window.setTimeout(() => {
       setPlayerLunge(false);
       setEnemyHitFlash(false);
+      playerAnimTimerRef.current = null;
     }, 200);
     setEnemyHp((hp) => Math.max(0, hp - dmg));
   };
