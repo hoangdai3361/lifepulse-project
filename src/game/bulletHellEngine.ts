@@ -278,6 +278,57 @@ export function awardClassBulletHellKillXp(
   return { ...res, xpGained };
 }
 
+export const BULLET_HELL_PASSIVE_REGEN_PER_SEC = 2;
+export const BULLET_HELL_WAVE_CLEAR_HEAL_PCT = 0.20;
+export const SOUL_REAPER_LIFESTEAL_RATIO = 0.20;
+
+/**
+ * Passive Bullet-Hell HP regeneration (+2 HP per second for every class, clamped at maxHp).
+ */
+export function applyBulletHellPassiveRegen(
+  currentHp: number,
+  maxHp: number,
+  dtSec: number
+): number {
+  if (currentHp <= 0 || currentHp >= maxHp || dtSec <= 0) {
+    return Math.min(maxHp, Math.max(0, currentHp));
+  }
+  return Math.min(maxHp, currentHp + BULLET_HELL_PASSIVE_REGEN_PER_SEC * dtSec);
+}
+
+/**
+ * Restores 20% of maxHp upon clearing a Bullet-Hell wave (applies to every class).
+ */
+export function computeBulletHellWaveClearHeal(
+  currentHp: number,
+  maxHp: number
+): { nextHp: number; healedAmount: number } {
+  if (currentHp <= 0 || maxHp <= 0) {
+    return { nextHp: Math.max(0, currentHp), healedAmount: 0 };
+  }
+  const rawHeal = maxHp * BULLET_HELL_WAVE_CLEAR_HEAL_PCT;
+  const nextHp = Math.min(maxHp, currentHp + rawHeal);
+  return {
+    nextHp,
+    healedAmount: Math.max(0, Math.round(nextHp - currentHp)),
+  };
+}
+
+/**
+ * Soul Reaper passive lifesteal on damage dealt (20% of damage dealt, amplified by Crimson Feast / God Mode).
+ */
+export function computeSoulReaperLifestealHeal(
+  archetype: MutantArchetype,
+  damageDealt: number,
+  ranks: ClassCardRanks = {},
+  godMode = false
+): number {
+  if (archetype !== 'soul_reaper' || damageDealt <= 0) return 0;
+  const feastRank = ranks.reaper_crimson_feast ?? 0;
+  const ratio = SOUL_REAPER_LIFESTEAL_RATIO * (godMode ? 1.5 : 1) + feastRank * 0.05;
+  return Number((damageDealt * ratio).toFixed(2));
+}
+
 /**
  * Void / Shadow passive Dodge Chance (base 20%, +5% per Phantom Reflexes rank, 30% base in God Mode).
  */
@@ -410,7 +461,7 @@ export const BULLET_HELL_TIERS: BulletHellTierSpec[] = [
     recommendedPower: MILITARY_WAVES[0].requiredPower,
     powerReward: MILITARY_WAVES[0].powerReward,
     cashSalvageUsd: MILITARY_WAVES[0].cashSalvageUsd,
-    healthRestoreOnWin: 12,
+    healthRestoreOnWin: 20,
     waveCount: 3,
     accentColor: '#38BDF8',
   },
@@ -428,7 +479,7 @@ export const BULLET_HELL_TIERS: BulletHellTierSpec[] = [
     recommendedPower: MILITARY_WAVES[1].requiredPower,
     powerReward: MILITARY_WAVES[1].powerReward,
     cashSalvageUsd: MILITARY_WAVES[1].cashSalvageUsd,
-    healthRestoreOnWin: 15,
+    healthRestoreOnWin: 20,
     waveCount: 3,
     accentColor: '#F59E0B',
   },
@@ -446,7 +497,7 @@ export const BULLET_HELL_TIERS: BulletHellTierSpec[] = [
     recommendedPower: MILITARY_WAVES[2].requiredPower,
     powerReward: MILITARY_WAVES[2].powerReward,
     cashSalvageUsd: MILITARY_WAVES[2].cashSalvageUsd,
-    healthRestoreOnWin: 18,
+    healthRestoreOnWin: 20,
     waveCount: 4,
     accentColor: '#A855F7',
   },
@@ -464,7 +515,7 @@ export const BULLET_HELL_TIERS: BulletHellTierSpec[] = [
     recommendedPower: MILITARY_WAVES[3].requiredPower,
     powerReward: MILITARY_WAVES[3].powerReward,
     cashSalvageUsd: MILITARY_WAVES[3].cashSalvageUsd,
-    healthRestoreOnWin: 24,
+    healthRestoreOnWin: 20,
     waveCount: 1,
     bossName: {
       en: 'PROTOTYPE AEGIS DREADNOUGHT',
@@ -1072,6 +1123,7 @@ export function resolveBulletHellOutcome(
   };
   const capturedLife: LifeState = {
     ...life,
+    actedThisYear: { ...life.actedThisYear, mutantBreakout: false },
     sanity: nextSanityBase,
     isInsane: life.isInsane || nextSanityBase === 0,
     stats: {

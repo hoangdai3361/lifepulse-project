@@ -58,6 +58,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 5,
     category: 'childhood',
     icon: 'healthMind',
+    requiresLivingParent: true,
     title: { en: 'Broccoli Showdown', vi: 'Cuộc Chiến Bông Cải Xanh' },
     prompt: {
       en: 'Dinner has a mountain of steamed greens. Your parents promise dessert only if the bowl is clean.',
@@ -108,6 +109,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 5,
     category: 'childhood',
     icon: 'activities',
+    requiresLivingParent: true,
     title: { en: 'Living Room Mural', vi: 'Bức Tranh Tường Phòng Khách' },
     prompt: {
       en: 'You found an unattended pack of permanent markers right next to a spotless white living room wall.',
@@ -158,6 +160,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 6,
     category: 'childhood',
     icon: 'relationships',
+    requiresLivingParent: true,
     title: { en: 'Rainy Alley Kitten', vi: 'Chú Mèo Con Dưới Mưa' },
     prompt: {
       en: 'A tiny shivering kitten follows you home from the park.',
@@ -258,6 +261,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 8,
     category: 'childhood',
     icon: 'assets',
+    requiresLivingParent: true,
     title: { en: 'Holiday Gift Money', vi: 'Phong Bao Lì Xì Ngày Tết' },
     prompt: {
       en: 'A visiting relative slips a crisp envelope of gift money into your pocket.',
@@ -609,6 +613,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 14,
     category: 'dilemma',
     icon: 'assets',
+    requiresLivingParent: true,
     title: { en: 'Wallet on the Bus Seat', vi: 'Chiếc Ví Rơi Trên Xe Buýt' },
     prompt: {
       en: 'On your ride home from school, you spot a leather wallet stuffed with cash tucked under the seat.',
@@ -768,6 +773,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 14,
     category: 'health',
     icon: 'doctor',
+    requiresLivingParent: true,
     title: { en: 'Blurry Chalkboard', vi: 'Bảng Đen Bỗng Mờ Nhòe' },
     prompt: {
       en: 'You have been squinting from the back row for weeks trying to read math equations.',
@@ -3510,6 +3516,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     minAge: 18,
     maxAge: 85,
     category: 'dilemma',
+    eventTone: 'ordinary',
     icon: 'ring',
     title: { en: 'Diamond Ring in the Park', vi: 'Chiếc Nhẫn Kim Cương Ở Công Viên' },
     prompt: {
@@ -4557,6 +4564,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 7,
     category: 'childhood',
     icon: 'relationships',
+    requiresLivingParent: true,
     title: { en: 'Toy Aisle Detour', vi: 'Lạc Ở Quầy Đồ Chơi Siêu Thị' },
     prompt: {
       en: 'Staring at miniature trains in the department store, you turn around and realize your parents walked ahead.',
@@ -4846,6 +4854,7 @@ export const LIFE_EVENTS: GameEvent[] = [
     maxAge: 18,
     category: 'teen',
     icon: 'nightlife',
+    requiresLivingParent: true,
     title: { en: 'Midnight Milk Tea Run', vi: 'Kèo Trà Sữa Đêm Muộn' },
     prompt: {
       en: 'Friends invite you to sneak out at 11:45 PM for night-market snacks past curfew.',
@@ -6093,6 +6102,7 @@ export const LIFE_EVENTS: GameEvent[] = [
               vi: 'Không trúng số nào cả, nhưng cả phòng có một buổi trưa hò reo cực vui.',
             },
             effects: { cash: -100, happiness: 4 },
+            feedbackCue: 'disappointed',
           },
         ],
       },

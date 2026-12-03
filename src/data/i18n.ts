@@ -733,6 +733,15 @@ export const UI_DICT = {
   // Universal Action Result Modal
   actionResultOkBtn: { en: 'Continue', vi: 'Tiếp tục' },
   actionOutcomeLabel: { en: 'Action Outcome', vi: 'Kết quả Hành động' },
+  missedChanceBadgeLabel: { en: 'Opportunity Missed', vi: 'Bỏ lỡ Cơ hội' },
+  missedChancePopupTitle: {
+    en: 'Missed a Good Chance!',
+    vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
+  },
+  missedChancePopupHint: {
+    en: 'That golden opportunity slipped away. Stay sharp for the next big break!',
+    vi: 'Cơ hội hiếm có ấy vừa vụt qua mất rồi. Hãy sẵn sàng nắm bắt lần tới nhé!',
+  },
   // 12 Side Gigs & Instant Shift
   sideGigsLowBarrier: { en: 'Low-Barrier Side Gigs (5)', vi: 'Việc làm thêm Phổ thông (5)' },
   sideGigsSkillBased: { en: 'Skill-Based Side Hustles (7)', vi: 'Nghề tay trái Kỹ năng cao (7)' },

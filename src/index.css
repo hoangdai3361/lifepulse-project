@@ -50,6 +50,34 @@
   animation: floatUpFade 1.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes modalBackdropFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopupIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-backdrop {
+  animation: modalBackdropFadeIn 0.2s ease-out both;
+}
+
+.animate-modal-pop {
+  animation: modalPopupIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @keyframes hurt-screen-shake {
   0%, 100% {
     transform: translate3d(0, 0, 0);

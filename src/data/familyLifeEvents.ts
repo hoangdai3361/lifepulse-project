@@ -644,6 +644,7 @@ export const FAMILY_LIFE_EVENTS: MultiStageEventSpec[] = [
     maxAge: 75,
     totalStages: 3,
     entryNodeId: 'stage1',
+    requiresLivingParent: true,
     requiresAgingParentMinAge: 60,
     requiresMiddleClassOrBelow: true,
     nodes: {
@@ -2220,7 +2221,6 @@ export const FAMILY_LIFE_EVENTS: MultiStageEventSpec[] = [
                   vi: 'Tiếng nhạc át đi những lời to tiếng, nhưng cảm giác lạc lõng khi đứng giữa hai phía vẫn đọng lại.',
                 },
                 effects: { happiness: -5, stress: 5 },
-                feedbackCue: 'disappointed',
                 nextNodeId: 'stage2_visit',
               },
             ],
@@ -2315,7 +2315,6 @@ export const FAMILY_LIFE_EVENTS: MultiStageEventSpec[] = [
                   vi: 'Bạn tránh được xung đột leo thang, nhưng nỗi lo âu vẫn đè nặng lồng ngực suốt cả đêm.',
                 },
                 effects: { happiness: -6, stress: 7 },
-                feedbackCue: 'disappointed',
                 nextNodeId: 'stage2_shelter',
               },
             ],

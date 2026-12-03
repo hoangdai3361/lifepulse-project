@@ -4243,6 +4243,143 @@ function renderBadge(name: ActionIconName): React.ReactNode {
           <path d="M31.5 29.5H36.5M33 32.5H37" stroke="#FDE047" strokeWidth="1.8" strokeLinecap="round" />
         </>
       );
+
+    case 'missedChance':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#334155" />
+          <circle cx="24" cy="24" r="20" fill="#475569" stroke="#FCD34D" strokeWidth="1.6" />
+          {/* Golden ticket / star slipping past fingertips */}
+          <rect
+            x="11"
+            y="14"
+            width="20"
+            height="13"
+            rx="2.5"
+            transform="rotate(-14 21 20.5)"
+            fill="#F59E0B"
+            stroke="#FEF3C7"
+            strokeWidth="1.4"
+          />
+          <polygon
+            points="20,16 21.5,19 24.8,19.4 22.3,21.5 23,24.8 20,23.1 17,24.8 17.7,21.5 15.2,19.4 18.5,19"
+            fill="#FEF9C3"
+          />
+          {/* Downward slipping trail & amber alert badge */}
+          <path
+            d="M32 23V33M32 33L28.5 29.5M32 33L35.5 29.5"
+            fill="none"
+            stroke="#FDBA74"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="35.5" cy="13.5" r="5" fill="#F97316" stroke="#FEF3C7" strokeWidth="1.3" />
+          <path d="M35.5 11.2V14.2M35.5 16.2H35.51" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
+
+    case 'academicProdigy':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#1E3A8A" />
+          <circle cx="24" cy="24" r="20" fill="#2563EB" stroke="#FDE047" strokeWidth="1.6" />
+          {/* Golden Laurel & Graduation Mortarboard + Star Medal */}
+          <polygon
+            points="24,10.5 37,16.5 24,22.5 11,16.5"
+            fill="#0F172A"
+            stroke="#FACC15"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <path d="M16.5 19.2V25C16.5 27.6 19.9 29.5 24 29.5C28.1 29.5 31.5 27.6 31.5 25V19.2" fill="#1E293B" stroke="#93C5FD" strokeWidth="1.3" />
+          <path d="M34.8 17.5V25.5" stroke="#FACC15" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="34.8" cy="26.5" r="1.8" fill="#FDE047" />
+          <circle cx="24" cy="33.5" r="5.2" fill="#F59E0B" stroke="#FEF9C3" strokeWidth="1.3" />
+          <polygon
+            points="24,29.8 25.1,32.1 27.6,32.4 25.8,34.1 26.2,36.6 24,35.4 21.8,36.6 22.2,34.1 20.4,32.4 22.9,32.1"
+            fill="#FEF9C3"
+          />
+        </>
+      );
+
+    case 'tutoringHustle':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#064E3B" />
+          <circle cx="24" cy="24" r="20" fill="#059669" stroke="#A7F3D0" strokeWidth="1.6" />
+          {/* Open Textbook + A+ Badge + Gold Coin Stack */}
+          <path
+            d="M11.5 16C15.5 14.5 20 15 24 17.2C28 15 32.5 14.5 36.5 16V31.5C32.5 30 28 30.5 24 32.8C20 30.5 15.5 30 11.5 31.5V16Z"
+            fill="#FFFBEB"
+            stroke="#065F46"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <line x1="24" y1="17.2" x2="24" y2="32.8" stroke="#D97706" strokeWidth="1.5" />
+          <path d="M14.5 20.5H21M14.5 24H20.5M27 20.5H33.5M27 24H32.5" stroke="#64748B" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="34" cy="14" r="5.5" fill="#FACC15" stroke="#78350F" strokeWidth="1.3" />
+          <path d="M34 11.2V16.8M32.4 12.8C32.4 12.1 33.1 11.8 34 11.8C34.9 11.8 35.6 12.1 35.6 12.8C35.6 13.7 32.4 13.6 32.4 14.6C32.4 15.3 33.1 15.7 34 15.7C34.9 15.7 35.6 15.3 35.6 14.6" stroke="#78350F" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+        </>
+      );
+
+    case 'scamTrap':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#450A0A" />
+          <circle cx="24" cy="24" r="20" fill="#DC2626" stroke="#FCA5A5" strokeWidth="1.6" />
+          {/* Phishing Hook Dangling Shiny Bait Coin + Danger Exclamation */}
+          <path
+            d="M22 9.5V22.5C22 25.8 24.6 28.2 27.8 28.2C31 28.2 33.2 25.8 33.2 22.8V19.5"
+            fill="none"
+            stroke="#E2E8F0"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <polygon points="33.2,17.2 30.2,21.2 35.5,21.2" fill="#E2E8F0" />
+          <circle cx="17.5" cy="29.5" r="6.5" fill="#FACC15" stroke="#92400E" strokeWidth="1.4" />
+          <path d="M17.5 26.2V32.8M15.6 27.9C15.6 27 16.4 26.6 17.5 26.6C18.6 26.6 19.4 27 19.4 27.9C19.4 29 15.6 28.9 15.6 30.2C15.6 31.1 16.4 31.5 17.5 31.5C18.6 31.5 19.4 31.1 19.4 30.2" stroke="#78350F" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+          <polygon points="34,27 39,36 29,36" fill="#FEF08A" stroke="#7F1D1D" strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M34 30.2V32.8M34 34.4H34.01" stroke="#7F1D1D" strokeWidth="1.6" strokeLinecap="round" />
+        </>
+      );
+
+    case 'everydayBlunder':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#7C2D12" />
+          <circle cx="24" cy="24" r="20" fill="#EA580C" stroke="#FED7AA" strokeWidth="1.6" />
+          {/* Overdue Bill / Fine Print Contract with Red Cross & Slipping Coin */}
+          <rect
+            x="13"
+            y="11.5"
+            width="19"
+            height="24.5"
+            rx="2.5"
+            fill="#FFF7ED"
+            stroke="#9A3412"
+            strokeWidth="1.5"
+          />
+          <path d="M16.5 16.5H28.5M16.5 20.5H28.5M16.5 24.5H23.5" stroke="#FB923C" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M17 28.5L22 33.5M22 28.5L17 33.5" stroke="#DC2626" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="33.5" cy="29.5" r="5.8" fill="#EF4444" stroke="#FEF2F2" strokeWidth="1.4" />
+          <path d="M33.5 26.5V30M33.5 32.2H33.51" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" />
+        </>
+      );
+
+    case 'headhunterPoach':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#1E1B4B" />
+          <circle cx="24" cy="24" r="20" fill="#4F46E5" stroke="#FDE047" strokeWidth="1.6" />
+          {/* Executive Briefcase + Golden Target Crosshair + Crowned Star */}
+          <rect x="12.5" y="17.5" width="23" height="16.5" rx="3" fill="#0F172A" stroke="#C7D2FE" strokeWidth="1.5" />
+          <path d="M19.5 17.5V15C19.5 13.9 20.4 13 21.5 13H26.5C27.6 13 28.5 13.9 28.5 15V17.5" fill="none" stroke="#FACC15" strokeWidth="2" />
+          <circle cx="24" cy="25.8" r="5.2" fill="none" stroke="#FDE047" strokeWidth="1.6" />
+          <circle cx="24" cy="25.8" r="2" fill="#34D399" />
+          <path d="M24 19V21.5M24 30.1V32.5M17.2 25.8H19.7M28.3 25.8H30.8" stroke="#FDE047" strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      );
   }
 }
 

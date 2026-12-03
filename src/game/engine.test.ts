@@ -10,6 +10,15 @@ import {
   stepPenaltySimulation,
 } from './footballPhysics';
 import {
+  applyBulletHellPassiveRegen,
+  BULLET_HELL_PASSIVE_REGEN_PER_SEC,
+  BULLET_HELL_TIERS,
+  BULLET_HELL_WAVE_CLEAR_HEAL_PCT,
+  computeBulletHellWaveClearHeal,
+  computeSoulReaperLifestealHeal,
+  SOUL_REAPER_LIFESTEAL_RATIO,
+} from './bulletHellEngine';
+import {
   deleteSaveSlot,
   formatCurrency,
   formatCurrencyExact,
@@ -42,6 +51,8 @@ import { ENCOUNTER_MULTI_STAGE_EVENTS } from '../data/encounterEvents';
 import { MULTI_STAGE_DILEMMA_EVENTS } from '../data/multiStageEvents';
 import { MUTANT_AWAKENED_EVENTS, MUTANT_DORMANT_EVENTS } from '../data/mutant';
 import {
+  DISAPPOINTED_SFX_URL,
+  getOuchVoiceProfile,
   playDamageOuchSfx,
   playDangerCrimeSfx,
   playDangerGhostSfx,
@@ -58,6 +69,7 @@ import {
   getMultiStageEventTriggerProbability,
   getSpecialEncounterTriggerProbability,
   getVisibleNodeChoices,
+  hasLivingParentForEvents,
   interpolateLocalizedText,
   isChoiceQualificationMet,
   isSpecEligibleForLife,
@@ -87,8 +99,15 @@ import {
   resolveMultiStageChoice,
   rollRandomFamilyDynamic,
   rollRandomLooks,
+  rollRandomSmarts,
   rollRandomStartingOrigin,
   SCHOOL_LIFE_EVENTS,
+  SMARTS_WEIGHTS,
+  getPassiveSmartGpaGain,
+  getStudySmartsMultiplier,
+  getGeniusEliminatedOptionIndex,
+  INTELLIGENCE_MULTI_STAGE_EVENTS,
+  skipSchoolGrade,
   treatMedicalInjury,
   askParentForMoney,
   askParentForRentMoney,
@@ -1902,10 +1921,15 @@ test('Mutant Overhaul: Soul Consumption, 12+ Real Cities, 4 Military Waves, 6 Mu
 
   const trapped: LifeState = {
     ...mutant,
+    prisonYearsLeft: 2,
+    actedThisYear: { ...mutant.actedThisYear, mutantBreakout: true },
     mutant: { ...mutant.mutant!, containmentCaptured: true, containmentYears: 1, power: 500_000_000 },
   };
-  const breakout = attemptContainmentBreakout(trapped, () => 0.05);
+  const failedAttempt = attemptContainmentBreakout(trapped, () => 0.99);
+  assert.equal(failedAttempt.life.mutant!.containmentCaptured, true);
+  const breakout = attemptContainmentBreakout(failedAttempt.life, () => 0.01);
   assert.equal(breakout.life.mutant!.containmentCaptured, false);
+  assert.equal(breakout.life.prisonYearsLeft, 0);
 });
 
 test('Section 7: Courtroom Trial, Contradiction Acquittal, Prison Hub, Escape Fugitive & Record Expungement', () => {
@@ -7339,12 +7363,17 @@ test('Regression: chain_crypto_bro_2, cultural_tra_chanh_pitch, and var_food_tru
 });
 
 test('Suite AA: Admin-Locked Creator code, exact LOOKS_WEIGHTS[0..100] monotonic inequalities, weighted origin/family rollers, and grounded < 10 human avatar', () => {
-  // 1. Admin unlock code validation
+  // 1. Admin unlock code validation & permanent save persistence
   assert.equal(ADMIN_CREATOR_CODE, 'hoangdainguloz69');
   assert.equal(isValidAdminCreatorCode('hoangdainguloz69'), true);
   assert.equal(isValidAdminCreatorCode('  hoangdainguloz69  '), true);
   assert.equal(isValidAdminCreatorCode('wrongcode'), false);
   assert.equal(isValidAdminCreatorCode('HOANGDAINGULOZ69'), false);
+  assert.equal(normalizeSaveData({ language: 'en' }).adminCreatorUnlocked, false);
+  assert.equal(
+    normalizeSaveData({ language: 'en', adminCreatorUnlocked: true }).adminCreatorUnlocked,
+    true
+  );
 
   // 2. LOOKS_WEIGHTS exact 101-element array, sum === 100.0%, and ALL monotonic constraints
   assert.equal(LOOKS_WEIGHTS.length, 101);
@@ -7655,9 +7684,51 @@ test('Suite CC: 16 Appearance-Reactive 2-stage trees (<30 lookism & >70 admirati
     'Existing partner must suffer -35 relationship hit or break up on infidelity'
   );
 
-  // Annual ambient looks feed reactions fire on Age Up
+  // Annual ambient looks feed reactions fire on Age Up & emit popup payload for both ugly and attractive characters
+  const uglyHappinessBefore = uglyTeen.stats.happiness;
   const ambientCheck = ageUpOneYear(uglyTeen, () => 0.05);
   assert.equal(ambientCheck.life.lastAppearanceAmbientAge, ambientCheck.life.age);
+  assert.ok(ambientCheck.appearanceComplimentPopup, 'Expected negative appearance popup payload for low-looks character');
+  assert.equal(ambientCheck.appearanceComplimentPopup?.icon, 'appearanceBullying');
+  assert.equal(ambientCheck.appearanceComplimentPopup?.tone, 'negative');
+  assert.equal(ambientCheck.appearanceComplimentPopup?.hideActionOutcomeLabel, true);
+  assert.ok(
+    /ugly/i.test(ambientCheck.appearanceComplimentPopup?.narrative.en ?? '') &&
+      /xấu/i.test(ambientCheck.appearanceComplimentPopup?.narrative.vi ?? ''),
+    'Expected low-looks popup narrative to explicitly state ugliness in EN and VI'
+  );
+  assert.ok(
+    ambientCheck.appearanceComplimentPopup?.deltas.some((d) => d.stat === 'happiness' && d.delta < 0),
+    'Expected low-looks popup to show negative happiness delta'
+  );
+  assert.ok(
+    ambientCheck.life.stats.happiness < uglyHappinessBefore,
+    'Expected low-looks ambient event to decrease happiness'
+  );
+
+  // Hallway mockery head_down step must NOT play disappointed SFX
+  const hallwaySpec = getMultiStageEventById('app_hallway_mockery')!;
+  const hallwayActive = createActiveMultiStageEvent(hallwaySpec, { ...uglyTeen, age: 9 });
+  const hallwayStep1 = resolveMultiStageChoice({ ...uglyTeen, age: 9 }, hallwayActive, 'head_down', () => 0.5);
+  assert.notEqual(
+    hallwayStep1.outcomeFeedback,
+    'disappointed',
+    'Hallway mockery head_down step should not trigger disappointed SFX'
+  );
+
+  const highLooksAmbientCheck = ageUpOneYear(handsomeTeen, () => 0.01);
+  assert.equal(highLooksAmbientCheck.life.lastAppearanceAmbientAge, highLooksAmbientCheck.life.age);
+  assert.ok(highLooksAmbientCheck.appearanceComplimentPopup, 'Expected compliment popup payload for attractive student');
+  assert.equal(highLooksAmbientCheck.appearanceComplimentPopup?.icon, 'appearanceAdmiration');
+  assert.equal(highLooksAmbientCheck.appearanceComplimentPopup?.tone, 'positive');
+  assert.equal(highLooksAmbientCheck.appearanceComplimentPopup?.hideActionOutcomeLabel, true);
+  assert.ok(
+    highLooksAmbientCheck.appearanceComplimentPopup?.narrative.en.length &&
+      highLooksAmbientCheck.appearanceComplimentPopup?.narrative.vi.length
+  );
+  assert.ok(
+    highLooksAmbientCheck.appearanceComplimentPopup?.deltas.some((d) => d.stat === 'happiness' && d.delta > 0)
+  );
 });
 
 test('Suite DD: 3-color Event Visual Tones, Hurt/Disappointed feedback detection, headless SFX safety, and legacy save migration', () => {
@@ -7703,13 +7774,242 @@ test('Suite DD: 3-color Event Visual Tones, Hurt/Disappointed feedback detection
     }),
     'none'
   );
+  // Deliberately declining a good chance triggers 'disappointed', while avoiding a risky scam/ordinary event does not
+  const baseModelLife = createNewLife(baseConfig, () => 0.5);
+  const modelLifeDecline = {
+    ...baseModelLife,
+    stats: { ...baseModelLife.stats, looks: 92 },
+  };
+  const scoutDeclineRes = resolveEventChoice(
+    modelLifeDecline,
+    MODEL_SCOUT_EVENT,
+    'decline_model_scout',
+    () => 0.5
+  );
+  assert.equal(scoutDeclineRes.outcomeFeedback, 'disappointed');
+  assert.equal(scoutDeclineRes.missedGoodChance, true);
 
-  // 3. Headless SFX safety & mute compliance
+  const scoutAcceptRes = resolveEventChoice(
+    modelLifeDecline,
+    MODEL_SCOUT_EVENT,
+    'accept_model_contract',
+    () => 0.5
+  );
+  assert.notEqual(scoutAcceptRes.missedGoodChance, true);
+  assert.equal(scoutAcceptRes.outcomeFeedback, 'none');
+
+  // Non-injury substrings ("shot", "đánh giá", "burn out", "stabilize", "unharmed / không bị thương") must NEVER trigger 'ouch'
+  assert.equal(
+    detectEventOutcomeFeedback({
+      healthDelta: 0,
+      tone: 'milestone',
+      text: {
+        en: 'Cheers echo across the courtyard as campus romance blooms overnight!',
+        vi: 'Tiếng reo hò vang lên khắp sân trường đánh dấu một chuyện tình học đường!',
+      },
+    }),
+    'none'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      healthDelta: 0,
+      tone: 'neutral',
+      text: {
+        en: 'You stabilize the cyclist before paramedics arrive and receive high evaluations.',
+        vi: 'Ban giám khảo đánh giá cao phần thể hiện của bạn.',
+      },
+    }),
+    'none'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      healthDelta: -7,
+      tone: 'negative',
+      text: {
+        en: 'Endless scope creep burned out your weekends, though you still got paid.',
+        vi: 'Công việc phát sinh làm bạn kiệt sức dịp cuối tuần.',
+      },
+    }),
+    'none'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      healthDelta: 0,
+      tone: 'negative',
+      text: {
+        en: 'You report the incident to police unharmed.',
+        vi: 'Bạn trình báo cảnh sát mà không bị thương tích.',
+      },
+    }),
+    'none'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      healthDelta: 0,
+      tone: 'neutral',
+      text: {
+        en: 'Your face burns with humiliation as the video spreads through class chat.',
+        vi: 'Mặt bạn đỏ bừng vì bẽ mặt khi đoạn video lan truyền khắp nhóm lớp.',
+      },
+    }),
+    'disappointed'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      healthDelta: -7,
+      tone: 'negative',
+      text: {
+        en: 'You got shoved into a locker, though a teacher arrived right away.',
+        vi: 'Bạn bị xô vào tủ đồ, may mắn có thầy cô kịp tới can ngăn.',
+      },
+    }),
+    'ouch'
+  );
+
+  const loveLetterSpec = getMultiStageEventById('app_locker_love_letter')!;
+  const loveLetterActive = createActiveMultiStageEvent(loveLetterSpec, {
+    ...modelLifeDecline,
+    age: 16,
+  });
+  const loveLetterSkipRes = resolveMultiStageChoice(
+    { ...modelLifeDecline, age: 16 },
+    loveLetterActive,
+    'leave_kind_note',
+    () => 0.5
+  );
+  assert.equal(loveLetterSkipRes.outcomeFeedback, 'disappointed');
+  assert.equal(loveLetterSkipRes.missedGoodChance, true);
+  assert.equal(loveLetterSkipRes.completed, true);
+
+  const cryptoTrapEvent =
+    LIFE_EVENTS.find((e) => e.id === 'adult_cousin_token') ??
+    LIFE_EVENTS.find((e) => e.choices.some((c) => c.id === 'pass_etf'));
+  if (cryptoTrapEvent) {
+    const dodgedTrapRes = resolveEventChoice(
+      modelLifeDecline,
+      cryptoTrapEvent,
+      'pass_etf',
+      () => 0.5
+    );
+    assert.equal(dodgedTrapRes.outcomeFeedback, 'none');
+    assert.notEqual(dodgedTrapRes.missedGoodChance, true);
+  }
+
+  // Unrelated events (lottery wins, avoided scams, routine expenses, passing snacks, smart gamble skips) must NEVER trigger 'disappointed'
+  assert.equal(
+    detectEventOutcomeFeedback({
+      eventTone: 'good',
+      choiceId: 'scratch_it',
+      cashDelta: 3200,
+      happinessDelta: 13,
+      tone: 'positive',
+      text: {
+        en: 'Three matching crowns! You walked out grinning ear to ear.',
+        vi: 'Trúng ba biểu tượng vương miện! Bạn cười tít mắt bước ra khỏi cửa hàng.',
+      },
+    }),
+    'none'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      eventTone: 'danger',
+      choiceId: 'hang_up',
+      cashDelta: 0,
+      happinessDelta: 6,
+      tone: 'positive',
+      text: {
+        en: 'Total scam! The bank confirmed your accounts are completely untouched.',
+        vi: 'Đúng là lừa đảo! Ngân hàng xác nhận tài khoản của bạn hoàn toàn nguyên vẹn.',
+      },
+    }),
+    'none'
+  );
+  assert.equal(
+    detectEventOutcomeFeedback({
+      eventTone: 'ordinary',
+      choiceId: 'pay_repair',
+      cashDelta: -350,
+      happinessDelta: -6,
+      tone: 'negative',
+      text: {
+        en: 'The roof is safe again, though your wallet feels noticeably lighter.',
+        vi: 'Mái nhà đã an toàn trở lại, dù ví tiền của bạn mỏng đi thấy rõ.',
+      },
+    }),
+    'none'
+  );
+  const tetEvent = LIFE_EVENTS.find((e) => e.id === 'cultural_tet_interrogation');
+  if (tetEvent) {
+    const tetPassSnacks = resolveEventChoice(modelLifeDecline, tetEvent, 'deflect_humor', () => 0.5);
+    assert.equal(tetPassSnacks.outcomeFeedback, 'none');
+    assert.notEqual(tetPassSnacks.missedGoodChance, true);
+  }
+  const scratchEvent = LIFE_EVENTS.find((e) => e.id === 'adult_lottery_scratch');
+  if (scratchEvent) {
+    const skipScratch = resolveEventChoice(modelLifeDecline, scratchEvent, 'skip_ticket', () => 0.5);
+    assert.equal(skipScratch.outcomeFeedback, 'none');
+    assert.notEqual(skipScratch.missedGoodChance, true);
+  }
+
+  const declinedDraft = acceptScoutOffer(
+    { ...modelLifeDecline, age: 18 },
+    {
+      id: 'scout-offer-test-1',
+      sportId: 'football',
+      teamName: { en: 'Metro FC', vi: 'Metro FC' },
+      leagueName: { en: 'Premier League', vi: 'Giải Ngoại hạng' },
+      annualSalaryUsd: 120_000,
+      contractYears: 3,
+      signingBonusUsd: 30_000,
+      source: 'university_draft',
+      leagueTier: 2,
+    },
+    false
+  );
+  assert.equal(declinedDraft.outcomeFeedback, 'disappointed');
+  assert.equal(declinedDraft.missedGoodChance, true);
+
+  const declinedTourney = declineTournamentInvitation({
+    ...modelLifeDecline,
+    age: 20,
+    martialArtsProfile: {
+      enrolledDisciplines: {},
+      combatMaxHp: 120,
+      combatAttack: 25,
+      pendingTournamentTier: 'province',
+      pendingInviteTier: 'province',
+      tournamentYearlyTrainedCount: 0,
+      competedThisYear: false,
+      worldTitlesWon: 0,
+      tournamentsWon: 0,
+    },
+  });
+  assert.equal(declinedTourney.outcomeFeedback, 'disappointed');
+  assert.equal(declinedTourney.missedGoodChance, true);
+
+  // 3. Headless SFX safety, mute compliance, and distinct male/female/nonbinary vocal "ouch" profiles
+  const maleOuch = getOuchVoiceProfile('male');
+  const femaleOuch = getOuchVoiceProfile('female');
+  const nbOuch = getOuchVoiceProfile('nonbinary');
+  assert.ok(femaleOuch.f0Peak > nbOuch.f0Peak && nbOuch.f0Peak > maleOuch.f0Peak);
+  assert.ok(femaleOuch.f1Start > nbOuch.f1Start && nbOuch.f1Start > maleOuch.f1Start);
+  assert.ok(femaleOuch.f2Start > nbOuch.f2Start && nbOuch.f2Start > maleOuch.f2Start);
+  assert.ok(femaleOuch.chCenter > nbOuch.chCenter && nbOuch.chCenter > maleOuch.chCenter);
+  // /aʊ/ diphthong falls across both F1 and F2 for all genders
+  [maleOuch, femaleOuch, nbOuch].forEach((vp) => {
+    assert.ok(vp.f1Start > vp.f1End);
+    assert.ok(vp.f2Start > vp.f2End);
+  });
+
   soundEngine.setMuted(true);
-  assert.doesNotThrow(() => playDamageOuchSfx());
+  assert.doesNotThrow(() => playDamageOuchSfx('male'));
+  assert.doesNotThrow(() => playDamageOuchSfx('female'));
+  assert.doesNotThrow(() => playDamageOuchSfx('nonbinary'));
   assert.doesNotThrow(() => playDisappointedSfx());
   soundEngine.setMuted(false);
-  assert.doesNotThrow(() => playDamageOuchSfx());
+  assert.doesNotThrow(() => playDamageOuchSfx('male'));
+  assert.doesNotThrow(() => playDamageOuchSfx('female'));
+  assert.doesNotThrow(() => playDamageOuchSfx('nonbinary'));
   assert.doesNotThrow(() => playDisappointedSfx());
 
   // 4. Legacy localStorage save migration safely hydrates missing new fields
@@ -7747,13 +8047,606 @@ test('Suite DD: 3-color Event Visual Tones, Hurt/Disappointed feedback detection
   assert.equal(hydrated.familyDynamic, 'loving');
   assert.equal(hydrated.isOrphan, false);
   assert.deepEqual(hydrated.appearanceRecentIds, {});
+  assert.deepEqual(hydrated.intelligenceRecentIds, {});
+  assert.equal(hydrated.hasFullRideScholarship, false);
+  assert.equal(hydrated.skippedGradesCount, 0);
   assert.equal(hydrated.assets[0].lastRenovatedAge, undefined);
 });
 
+test('Suite EE: Intelligence (Smarts) Tiered Buffs, Debuffs, Passive GPA Gain, Weighted Starting Smarts, Intelligence Events & Alternate Win Path Protection', () => {
+  // 1. Passive GPA Helper & Age-Up Integration
+  assert.equal(getPassiveSmartGpaGain(0), 0);
+  assert.equal(getPassiveSmartGpaGain(30), 0);
+  assert.equal(getPassiveSmartGpaGain(70), 0);
+  assert.equal(getPassiveSmartGpaGain(71), 0.2);
+  assert.equal(getPassiveSmartGpaGain(80), 0.32);
+  assert.equal(getPassiveSmartGpaGain(90), 0.46);
+  assert.equal(getPassiveSmartGpaGain(100), 0.6);
+  assert.ok(getPassiveSmartGpaGain(85) > getPassiveSmartGpaGain(75));
+  assert.ok(getPassiveSmartGpaGain(95) > getPassiveSmartGpaGain(85));
 
+  // Verify enrolled student at Smarts 65 vs 75 vs 95 on Age Up
+  const baseStudent = createNewLife(baseConfig, () => 0.5);
+  const enrolledBase: LifeState = {
+    ...baseStudent,
+    age: 15,
+    education: {
+      ...baseStudent.education,
+      stage: 'high_school',
+      schoolName: { en: 'City High', vi: 'THPT Thành phố' },
+      highSchoolGpa: 2.8,
+      gpa: 70,
+    },
+  };
+  const student65 = ageUpOneYear(
+    { ...enrolledBase, stats: { ...enrolledBase.stats, smarts: 65 } },
+    () => 0.99
+  ).life;
+  const student75 = ageUpOneYear(
+    { ...enrolledBase, stats: { ...enrolledBase.stats, smarts: 75 } },
+    () => 0.99
+  ).life;
+  const student95 = ageUpOneYear(
+    { ...enrolledBase, stats: { ...enrolledBase.stats, smarts: 95 } },
+    () => 0.99
+  ).life;
 
+  assert.equal(student65.education.highSchoolGpa, 2.8);
+  assert.ok((student75.education.highSchoolGpa ?? 0) > (student65.education.highSchoolGpa ?? 0));
+  assert.ok((student95.education.highSchoolGpa ?? 0) > (student75.education.highSchoolGpa ?? 0));
+  assert.ok(student95.education.gpa > student75.education.gpa);
+  assert.ok(student75.education.gpa > student65.education.gpa);
+  assert.ok(
+    student95.logs.some(
+      (l) => l.icon === 'academicProdigy' && l.text.en.includes('passively boosted')
+    )
+  );
 
+  // Full-Ride Scholarship at Age 18 graduation when Smarts >= 85 and highSchoolGpa >= 3.5
+  const senior90: LifeState = {
+    ...enrolledBase,
+    age: 17,
+    stats: { ...enrolledBase.stats, smarts: 90 },
+    education: {
+      ...enrolledBase.education,
+      stage: 'high_school',
+      highSchoolGpa: 3.6,
+      gpa: 90,
+    },
+  };
+  const grad18 = ageUpOneYear(senior90, () => 0.99).life;
+  assert.equal(grad18.hasFullRideScholarship, true);
+  assert.equal(grad18.education.hasFullRideScholarship, true);
+  assert.equal(grad18.education.meritScholarshipPct, 100);
 
+  // Low-Smarts (< 30) zero merit scholarship & reduced study multiplier
+  assert.equal(
+    calculateMeritScholarshipPct({ ...grad18.education, hasFullRideScholarship: false }, 22),
+    0
+  );
+  assert.equal(getStudySmartsMultiplier(5), 0.35);
+  assert.equal(getStudySmartsMultiplier(20), 0.6);
+  assert.equal(getStudySmartsMultiplier(50), 1.0);
+  assert.equal(getStudySmartsMultiplier(80), 1.3);
+  assert.equal(getStudySmartsMultiplier(95), 1.6);
 
+  // Genius Edge eliminates 1 wrong answer option when Smarts >= 90
+  assert.equal(getGeniusEliminatedOptionIndex('q_test_1', 4, 2, 85), null);
+  const elimIdx = getGeniusEliminatedOptionIndex('q_test_1', 4, 2, 92);
+  assert.ok(elimIdx !== null && elimIdx >= 0 && elimIdx < 4 && elimIdx !== 2);
+
+  // 2. Weighted Starting Smarts (SMARTS_WEIGHTS)
+  assert.equal(SMARTS_WEIGHTS.length, 101);
+  const totalSmartsW = SMARTS_WEIGHTS.reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(totalSmartsW - 100.0) < 0.001, `Expected 100.0, got ${totalSmartsW}`);
+  const sum0_9 = SMARTS_WEIGHTS.slice(0, 10).reduce((a, b) => a + b, 0);
+  const sum10_29 = SMARTS_WEIGHTS.slice(10, 30).reduce((a, b) => a + b, 0);
+  const sum30_70 = SMARTS_WEIGHTS.slice(30, 71).reduce((a, b) => a + b, 0);
+  const sum71_89 = SMARTS_WEIGHTS.slice(71, 90).reduce((a, b) => a + b, 0);
+  const sum90_100 = SMARTS_WEIGHTS.slice(90, 101).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sum0_9 - 5.0) < 0.001);
+  assert.ok(Math.abs(sum10_29 - 10.0) < 0.001);
+  assert.ok(Math.abs(sum30_70 - 70.0) < 0.001);
+  assert.ok(Math.abs(sum71_89 - 12.0) < 0.001);
+  assert.ok(Math.abs(sum90_100 - 3.0) < 0.001);
+  assert.ok(Math.abs(SMARTS_WEIGHTS[100] - 0.1) < 0.0001);
+  // Strictly decreasing in upper tail 71->89 and 90->100
+  for (let v = 71; v < 89; v += 1) {
+    assert.ok(SMARTS_WEIGHTS[v] > SMARTS_WEIGHTS[v + 1]);
+  }
+  for (let v = 90; v < 100; v += 1) {
+    assert.ok(SMARTS_WEIGHTS[v] > SMARTS_WEIGHTS[v + 1]);
+  }
+  // Strictly decreasing toward 0 in lower tail 29->10 and 9->0
+  for (let v = 29; v > 10; v -= 1) {
+    assert.ok(SMARTS_WEIGHTS[v] > SMARTS_WEIGHTS[v - 1]);
+  }
+  for (let v = 9; v > 0; v -= 1) {
+    assert.ok(SMARTS_WEIGHTS[v] > SMARTS_WEIGHTS[v - 1]);
+  }
+  assert.equal(rollRandomSmarts(() => 0), 0);
+  assert.equal(rollRandomSmarts(() => 0.999999), 100);
+
+  // 3. Intelligence Event Gating, Zero Stat Spoilers, Currency Formatting & Disappointed SFX
+  assert.equal(INTELLIGENCE_MULTI_STAGE_EVENTS.length, 12);
+  const lowSmartsSpecs = INTELLIGENCE_MULTI_STAGE_EVENTS.filter(
+    (s) => typeof s.maxSmarts === 'number' && s.maxSmarts < 30
+  );
+  const highSmartsSpecs = INTELLIGENCE_MULTI_STAGE_EVENTS.filter(
+    (s) => typeof s.minSmarts === 'number' && s.minSmarts > 70
+  );
+  assert.equal(lowSmartsSpecs.length, 6);
+  assert.equal(highSmartsSpecs.length, 6);
+
+  const spoilerRegex =
+    /\b(High Intelligence|Low Intelligence|High Smarts|Low Smarts|Smarts \d+|Intelligence \d+|Trí tuệ cao|Trí tuệ thấp)\b/i;
+
+  for (const spec of INTELLIGENCE_MULTI_STAGE_EVENTS) {
+    assert.equal(spec.category, 'intelligence');
+    assert.equal(isSpecialEncounterCategory(spec.category), false);
+    const nodeList = Object.values(spec.nodes);
+    const nodeIds = new Set(Object.keys(spec.nodes));
+    assert.ok(nodeIds.has(spec.entryNodeId), `${spec.id} missing entryNodeId`);
+
+    for (const node of nodeList) {
+      assert.ok(!node.prompt.vi.includes('$'), `${spec.id}/${node.id} Vietnamese prompt contains $`);
+      const minChoices = node.stageNumber === 1 ? 3 : 1;
+      assert.ok(
+        node.choices.length >= minChoices,
+        `${spec.id}/${node.id} must have >=${minChoices} choices`
+      );
+      for (const ch of node.choices) {
+        assert.equal(
+          spoilerRegex.test(ch.label.en),
+          false,
+          `Spoiler found in ${spec.id}/${ch.id} EN: ${ch.label.en}`
+        );
+        assert.equal(
+          spoilerRegex.test(ch.label.vi),
+          false,
+          `Spoiler found in ${spec.id}/${ch.id} VI: ${ch.label.vi}`
+        );
+        for (const out of ch.outcomes) {
+          assert.ok(
+            !out.text.vi.includes('$'),
+            `${spec.id}/${ch.id} Vietnamese outcome contains $`
+          );
+          if (out.nextNodeId) {
+            assert.ok(
+              nodeIds.has(out.nextNodeId),
+              `${spec.id}/${ch.id} references invalid nextNodeId ${out.nextNodeId}`
+            );
+          }
+          // Every negative cash loss outcome on low-smarts scams/blunders must trigger disappointed feedback
+          if (
+            typeof spec.maxSmarts === 'number' &&
+            spec.maxSmarts < 30 &&
+            (out.cashDelta ?? 0) < 0 &&
+            out.tone === 'negative'
+          ) {
+            assert.equal(
+              out.feedbackCue,
+              'disappointed',
+              `${spec.id}/${ch.id} negative loss outcome missing feedbackCue: 'disappointed'`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Verify gating for low-smarts vs average vs high-smarts characters
+  const adultLowSmarts: LifeState = {
+    ...baseStudent,
+    age: 24,
+    cash: 25_000,
+    stats: { ...baseStudent.stats, smarts: 18 },
+    career: {
+      trackId: 'software',
+      title: { en: 'Junior Dev', vi: 'Lập trình viên' },
+      levelIndex: 0,
+      salary: 45_000,
+      performance: 65,
+      supervisorApproval: 65,
+      yearsInJob: 2,
+      isPartTime: false,
+      retired: false,
+      pension: 0,
+    },
+  };
+  const adultAvgSmarts: LifeState = {
+    ...adultLowSmarts,
+    stats: { ...adultLowSmarts.stats, smarts: 55 },
+  };
+  const adultHighSmarts: LifeState = {
+    ...adultLowSmarts,
+    stats: { ...adultLowSmarts.stats, smarts: 92 },
+  };
+
+  for (const spec of lowSmartsSpecs) {
+    assert.equal(isSpecEligibleForLife(spec, adultAvgSmarts), false);
+    assert.equal(isSpecEligibleForLife(spec, adultHighSmarts), false);
+  }
+  for (const spec of highSmartsSpecs) {
+    assert.equal(isSpecEligibleForLife(spec, adultLowSmarts), false);
+    assert.equal(isSpecEligibleForLife(spec, adultAvgSmarts), false);
+  }
+
+  // Resolving an intelligence event updates intelligenceRecentIds and never touches lastSpecialEncounterAge
+  const cryptoTrapSpec = getMultiStageEventById('int_double_money_dm_scam')!;
+  assert.equal(isSpecEligibleForLife(cryptoTrapSpec, adultLowSmarts), true);
+  const activeCrypto = createActiveMultiStageEvent(cryptoTrapSpec, adultLowSmarts);
+  const step1 = resolveMultiStageChoice(
+    adultLowSmarts,
+    activeCrypto,
+    'wire_initial_deposit',
+    () => 0.1
+  );
+  assert.equal(step1.completed, false);
+  const step2 = resolveMultiStageChoice(
+    step1.life,
+    step1.nextActiveEvent!,
+    'wire_more_money',
+    () => 0.1
+  );
+  assert.equal(step2.completed, true);
+  assert.equal(step2.outcomeFeedback, 'disappointed');
+  assert.equal(step2.life.lastSpecialEncounterAge, adultLowSmarts.lastSpecialEncounterAge);
+  assert.equal(step2.life.intelligenceRecentIds?.int_double_money_dm_scam, adultLowSmarts.age);
+  // Anti-repeat guard blocks the same event at the same age or +1 year
+  assert.equal(isSpecEligibleForLife(cryptoTrapSpec, step2.life), false);
+
+  // Skip a Grade 1-time action advances age +1 and locks further skips
+  const geniusChild: LifeState = {
+    ...baseStudent,
+    age: 9,
+    stats: { ...baseStudent.stats, smarts: 94 },
+    education: {
+      ...baseStudent.education,
+      stage: 'elementary',
+      primaryGpa: 3.9,
+      gpa: 96,
+    },
+  };
+  const skipSpec = getMultiStageEventById('int_accelerated_grade_skip')!;
+  assert.equal(isSpecEligibleForLife(skipSpec, geniusChild), true);
+  const skipped = skipSchoolGrade(geniusChild);
+  assert.equal(skipped.skipped, true);
+  assert.equal(skipped.life.education.stage, 'high_school');
+  assert.equal(skipped.life.skippedGradesCount, 1);
+  assert.equal(isSpecEligibleForLife(skipSpec, skipped.life), false);
+
+  // Everyday blunder at Smarts < 10 (Age 18+) triggers disappointed feedback & never drops cash below $0
+  const Smarts5Adult: LifeState = {
+    ...adultLowSmarts,
+    age: 22,
+    cash: 50,
+    stats: { ...adultLowSmarts.stats, smarts: 5 },
+  };
+  const blunderAgeUp = ageUpOneYear(Smarts5Adult, () => 0.1);
+  assert.ok(blunderAgeUp.life.cash >= 0);
+  assert.equal(blunderAgeUp.outcomeFeedback, 'disappointed');
+
+  // 4. Protected Alternate Win Paths (Smarts = 5 never penalizes Martial Arts or Pro Athlete)
+  const lowSmartsAthlete: LifeState = {
+    ...Smarts5Adult,
+    stats: { happiness: 80, health: 92, smarts: 5, looks: 75 },
+    athleticism: 85,
+    schoolSportClub: {
+      sportId: 'football',
+      level: 'university',
+      yearsPlayed: 3,
+      performance: 88,
+      isCaptain: true,
+    },
+  };
+  const highSmartsAthlete: LifeState = {
+    ...lowSmartsAthlete,
+    stats: { ...lowSmartsAthlete.stats, smarts: 95 },
+  };
+  const joinedLowAth = joinProAthlete(lowSmartsAthlete, 'football');
+  const joinedHighAth = joinProAthlete(highSmartsAthlete, 'football');
+  assert.equal(joinedLowAth.tone, 'milestone');
+  assert.equal(
+    joinedLowAth.life.proAthlete?.greatness,
+    joinedHighAth.life.proAthlete?.greatness
+  );
+  assert.equal(
+    joinedLowAth.life.proAthlete?.contractSalaryUsd,
+    joinedHighAth.life.proAthlete?.contractSalaryUsd
+  );
+});
+
+test('Bullet Hell sustain: +2 HP/s passive regen for all classes, 20% Max HP wave clear heal, and Soul Reaper 20% damage lifesteal', () => {
+  // 1. Passive +2 HP/sec regen for every class
+  assert.equal(BULLET_HELL_PASSIVE_REGEN_PER_SEC, 2);
+  assert.equal(applyBulletHellPassiveRegen(50, 100, 1), 52);
+  assert.equal(applyBulletHellPassiveRegen(50, 100, 0.5), 51);
+  assert.equal(applyBulletHellPassiveRegen(99, 100, 1), 100); // clamped at maxHp
+  assert.equal(applyBulletHellPassiveRegen(0, 100, 1), 0); // dead player does not regen
+
+  // 2. Wave clear heals 20% of Max HP (clamped at maxHp)
+  assert.equal(BULLET_HELL_WAVE_CLEAR_HEAL_PCT, 0.20);
+  const waveHeal = computeBulletHellWaveClearHeal(60, 150);
+  assert.equal(waveHeal.nextHp, 90);
+  assert.equal(waveHeal.healedAmount, 30);
+  const clampedWaveHeal = computeBulletHellWaveClearHeal(140, 150);
+  assert.equal(clampedWaveHeal.nextHp, 150);
+  assert.equal(clampedWaveHeal.healedAmount, 10);
+  for (const tierSpec of BULLET_HELL_TIERS) {
+    assert.equal(tierSpec.healthRestoreOnWin, 20);
+  }
+
+  // 3. Soul Reaper 20% lifesteal on damage dealt (0 for other classes)
+  assert.equal(SOUL_REAPER_LIFESTEAL_RATIO, 0.20);
+  assert.equal(computeSoulReaperLifestealHeal('soul_reaper', 50, {}, false), 10);
+  assert.equal(computeSoulReaperLifestealHeal('soul_reaper', 25, {}, false), 5);
+  assert.equal(computeSoulReaperLifestealHeal('psionic', 50, {}, false), 0);
+  assert.equal(computeSoulReaperLifestealHeal('omega_plasma', 50, {}, false), 0);
+  assert.equal(computeSoulReaperLifestealHeal('void_shadow', 50, {}, false), 0);
+  assert.ok(
+    computeSoulReaperLifestealHeal('soul_reaper', 50, { reaper_crimson_feast: 1 }, false) > 10
+  );
+
+  // 4. Turn-based Mutant combat also grants Soul Reaper 20% lifesteal on damage moves
+  let reaper = createNewLife(
+    { ...baseConfig, isMutant: true, mutantArchetype: 'soul_reaper' },
+    () => 0.5
+  );
+  reaper = completeMutantAwakening(reaper, 'soul_reaper').life;
+  const combatStart = startMutantCombat(reaper, 'ai_robot', undefined, () => 0.5);
+  assert.ok(combatStart);
+  const damagedCombat = { ...combatStart, playerHp: 50, playerMaxHp: 120, enemyHp: 200 };
+  const afterOverdrive = executeMutantCombatTurn(reaper, damagedCombat, 'overdrive', () => 0.5);
+  assert.ok(
+    afterOverdrive.combat.logs.some((log) => log.en.includes('HP lifesteal')),
+    'Soul Reaper overdrive move should trigger 20% HP lifesteal'
+  );
+});
+
+test('Parent-associated events are strictly excluded for orphan, parentless, and no-living-parent runs while preserved on other family modes', () => {
+  const orphanLife = createNewLife({ ...baseConfig, familyDynamic: 'orphan' }, () => 0.5);
+  const parentlessLife = createNewLife({ ...baseConfig, familyDynamic: 'parentless' }, () => 0.5);
+  const lovingLife = createNewLife({ ...baseConfig, familyDynamic: 'loving' }, () => 0.5);
+  const divorcedLife = createNewLife({ ...baseConfig, familyDynamic: 'divorced' }, () => 0.5);
+  const abusiveLife = createNewLife({ ...baseConfig, familyDynamic: 'abusive' }, () => 0.5);
+  const deceasedParentsLife: LifeState = {
+    ...lovingLife,
+    relationships: lovingLife.relationships.map((r) =>
+      r.role === 'mother' || r.role === 'father' ? { ...r, alive: false } : r
+    ),
+  };
+
+  assert.equal(hasLivingParentForEvents(orphanLife), false);
+  assert.equal(hasLivingParentForEvents(parentlessLife), false);
+  assert.equal(hasLivingParentForEvents(deceasedParentsLife), false);
+  assert.equal(hasLivingParentForEvents(lovingLife), true);
+  assert.equal(hasLivingParentForEvents(divorcedLife), true);
+  assert.equal(hasLivingParentForEvents(abusiveLife), true);
+
+  // 1. Every multi-stage event mentioning {parent} must declare requiresLivingParent: true
+  for (const spec of ALL_MULTI_STAGE_EVENTS) {
+    if (JSON.stringify(spec).includes('{parent}')) {
+      assert.equal(
+        spec.requiresLivingParent,
+        true,
+        `Multi-stage event ${spec.id} references {parent} and must set requiresLivingParent: true`
+      );
+    }
+  }
+
+  // 2. Every parent-associated LIFE_EVENT and MUTANT_DORMANT_EVENT is marked requiresLivingParent: true
+  const parentLifeEventIds = [
+    'child_veggies',
+    'child_marker_wall',
+    'child_stray_kitten',
+    'child_lucky_red_envelope',
+    'school_found_wallet',
+    'school_glasses_check',
+    'var_child_lost_mall',
+    'extra_teen_curfew',
+  ];
+  for (const id of parentLifeEventIds) {
+    const ev = LIFE_EVENTS.find((e) => e.id === id);
+    assert.ok(ev, `Expected LIFE_EVENT ${id} to exist`);
+    assert.equal(ev!.requiresLivingParent, true, `Expected ${id} to require living parent`);
+  }
+
+  const parentMutantIds = [
+    'mut_dormant_mri_anomaly',
+    'mut_dormant_power_surge',
+    'mut_dormant_parents_fear',
+  ];
+  for (const id of parentMutantIds) {
+    const ev = MUTANT_DORMANT_EVENTS.find((e) => e.id === id);
+    assert.ok(ev, `Expected MUTANT_DORMANT_EVENT ${id} to exist`);
+    assert.equal(ev!.requiresLivingParent, true, `Expected ${id} to require living parent`);
+  }
+
+  // 3. Multi-stage eligibility check across ages 6, 12, 16, 35 for orphan/parentless/deceased vs loving/divorced/abusive
+  const parentMultiStageIds = [
+    'school_primary_report_card',
+    'school_primary_talent_day',
+    'school_secondary_false_accusation',
+    'school_secondary_skip_class',
+    'school_hs_first_romance',
+    'family_dinner_comparison',
+    'family_holiday_reunion',
+    'family_parent_layoff',
+    'family_aging_parent_health',
+    'family_divorced_custody_tension',
+    'family_abusive_domestic_storm',
+  ];
+  const makeSchoolState = (base: LifeState, age: number): LifeState => ({
+    ...base,
+    age,
+    education: {
+      ...base.education,
+      stage: age <= 14 ? 'elementary' : age <= 17 ? 'high_school' : 'graduated',
+    },
+    relationships: base.relationships.map((r) =>
+      r.role === 'mother' || r.role === 'father' ? { ...r, age: Math.max(r.age, age + 30) } : r
+    ),
+  });
+
+  for (const noParentBase of [orphanLife, parentlessLife, deceasedParentsLife]) {
+    for (const age of [8, 12, 16, 35]) {
+      const st = makeSchoolState(noParentBase, age);
+      for (const specId of parentMultiStageIds) {
+        const spec = ALL_MULTI_STAGE_EVENTS.find((s) => s.id === specId)!;
+        assert.equal(
+          isSpecEligibleForLife(spec, st),
+          false,
+          `Expected ${specId} to be blocked at age ${age} for ${noParentBase.familyDynamic ?? 'deceased'}`
+        );
+      }
+    }
+  }
+
+  // Preserved on loving, divorced, and abusive family modes
+  const lovingPrimary = makeSchoolState(lovingLife, 8);
+  const divorcedPrimary = makeSchoolState(divorcedLife, 8);
+  const abusivePrimary = makeSchoolState(abusiveLife, 8);
+  const reportCardSpec = ALL_MULTI_STAGE_EVENTS.find((s) => s.id === 'school_primary_report_card')!;
+  assert.equal(isSpecEligibleForLife(reportCardSpec, lovingPrimary), true);
+  assert.equal(isSpecEligibleForLife(reportCardSpec, divorcedPrimary), true);
+  assert.equal(isSpecEligibleForLife(reportCardSpec, abusivePrimary), true);
+
+  const lovingHs = makeSchoolState(lovingLife, 16);
+  const hsRomanceSpec = ALL_MULTI_STAGE_EVENTS.find((s) => s.id === 'school_hs_first_romance')!;
+  assert.equal(isSpecEligibleForLife(hsRomanceSpec, lovingHs), true);
+
+  // 4. Mutant dormant event picker never returns parent events for orphan/parentless mutants
+  const orphanMutant: LifeState = {
+    ...createNewLife({ ...baseConfig, familyDynamic: 'orphan', isMutant: true }, () => 0.5),
+    age: 8,
+  };
+  const parentlessMutant: LifeState = {
+    ...createNewLife({ ...baseConfig, familyDynamic: 'parentless', isMutant: true }, () => 0.5),
+    age: 8,
+  };
+  for (const r of [0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.99]) {
+    const ev1 = pickGroundedMutantLifeEvent(orphanMutant, () => r);
+    const ev2 = pickGroundedMutantLifeEvent(parentlessMutant, () => r);
+    assert.ok(ev1 && !ev1.requiresLivingParent, `Orphan mutant got parent event: ${ev1?.id}`);
+    assert.ok(ev2 && !ev2.requiresLivingParent, `Parentless mutant got parent event: ${ev2?.id}`);
+  }
+
+  // 5. Simulated full childhood & teen Age Up sweep for orphan & parentless never emits any parent-associated event
+  const parentEventIdSet = new Set([...parentLifeEventIds, ...parentMultiStageIds, ...parentMutantIds]);
+  for (const dyn of ['orphan', 'parentless'] as const) {
+    let seed = dyn === 'orphan' ? 1337 : 4242;
+    const seededRng = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    let cur = createNewLife({ ...baseConfig, familyDynamic: dyn }, seededRng);
+    for (let y = 0; y < 22; y += 1) {
+      const res = ageUpOneYear(cur, seededRng);
+      if (res.event) {
+        assert.equal(
+          parentEventIdSet.has(res.event.id),
+          false,
+          `${dyn} character received conflicting parent LIFE_EVENT ${res.event.id} at age ${res.life.age}`
+        );
+      }
+      if (res.multiStageEvent) {
+        assert.equal(
+          parentEventIdSet.has(res.multiStageEvent.specId),
+          false,
+          `${dyn} character received conflicting parent multi-stage event ${res.multiStageEvent.specId} at age ${res.life.age}`
+        );
+      }
+      cur = res.life;
+      if (!cur.alive) break;
+    }
+  }
+});
+
+test('Office lottery no-match outcome triggers disappointed SFX feedback and National Exam submission returns full result popup payload', () => {
+  const worker: LifeState = {
+    ...createNewLife(
+      {
+        ...baseConfig,
+        name: 'Exam Lottery Tester',
+        countryCode: 'VN',
+        familyDynamic: 'loving',
+      },
+      () => 0.5
+    ),
+    age: 24,
+    cash: 2000,
+  };
+
+  const syndicateEv = LIFE_EVENTS.find((e) => e.id === 'dramatic_office_syndicate');
+  assert.ok(syndicateEv, 'Expected dramatic_office_syndicate in LIFE_EVENTS');
+
+  // rng = 0.5 picks the 85%-weight "Not a single number matched, though the office banter was priceless." outcome
+  const syndicateLoss = resolveEventChoice(worker, syndicateEv!, 'join_pool', () => 0.5);
+  assert.match(syndicateLoss.message.en, /Not a single number matched/i);
+  assert.equal(syndicateLoss.outcomeFeedback, 'disappointed');
+  assert.equal(syndicateLoss.missedGoodChance, undefined);
+  assert.equal(
+    DISAPPOINTED_SFX_URL,
+    '/assets/aistudio/Spongebob_Sad_-_Sound_Effect_HD__6a6f6055.mp4'
+  );
+
+  // Also verify regex detection directly without relying solely on feedbackCue
+  assert.equal(
+    detectEventOutcomeFeedback({
+      text: {
+        en: 'Not a single number matched, though the office banter was priceless.',
+        vi: 'Không trúng số nào cả, nhưng cả phòng có một buổi trưa hò reo cực vui.',
+      },
+      tone: 'negative',
+      cashDelta: -100,
+      happinessDelta: 4,
+    }),
+    'disappointed'
+  );
+
+  // National Exam submission returns full result popup title, icon, and subject breakdown
+  const teen18: LifeState = { ...worker, age: 18 };
+  const vnAnswers = buildPerfectAnswers([...VN_MANDATORY_SUBJECTS, ...VN_ELECTIVE_SUBJECTS.slice(0, 2)]);
+  const examRes = submitEntranceExam(teen18, {
+    countryCode: 'VN',
+    vnCombinationId: 'A00',
+    vnElectives: ['physics', 'chemistry'],
+    answers: vnAnswers,
+  });
+  assert.equal(examRes.icon, 'entranceExam');
+  assert.equal(examRes.tone, 'positive');
+  assert.ok(examRes.title?.en.includes('National Exam Results'));
+  assert.ok(examRes.title?.vi.includes('Kết Quả Kỳ Thi'));
+  assert.ok(examRes.message.en.includes('THPTQG (A00): 30.0 / 30 pts'));
+  assert.ok(examRes.message.en.includes('/ 10'));
+  assert.ok(examRes.message.vi.includes('/ 10'));
+});
+
+test('Diamond Ring in the Park is classified as an ordinary dilemma and never triggers Missed a Good Chance', () => {
+  const adult: LifeState = {
+    ...createNewLife({ ...baseConfig, name: 'Park Walker', countryCode: 'US' }, () => 0.5),
+    age: 26,
+    cash: 1500,
+  };
+
+  const lostRingEv = LIFE_EVENTS.find((e) => e.id === 'var_lost_ring');
+  assert.ok(lostRingEv, 'Expected var_lost_ring in LIFE_EVENTS');
+  assert.equal(getEventVisualTone(lostRingEv), 'ordinary');
+
+  // Outcome 1 (rng = 0.1): pawn ring for +$1,800 and -9 happiness guilt — must NOT trigger missedGoodChance
+  const pawnGuilt = resolveEventChoice(adult, lostRingEv!, 'pawn_ring', () => 0.1);
+  assert.match(pawnGuilt.message.en, /guilt followed you/i);
+  assert.equal(pawnGuilt.missedGoodChance, undefined);
+
+  // Outcome 2 (rng = 0.9): police citation + prison year — must NOT trigger missedGoodChance
+  const pawnPolice = resolveEventChoice(adult, lostRingEv!, 'pawn_ring', () => 0.9);
+  assert.match(pawnPolice.message.en, /Police cited you/i);
+  assert.equal(pawnPolice.missedGoodChance, undefined);
+
+  // Honest return choice — must NOT trigger missedGoodChance
+  const honestReturn = resolveEventChoice(adult, lostRingEv!, 'post_lost_found', () => 0.5);
+  assert.equal(honestReturn.missedGoodChance, undefined);
+});
 
 

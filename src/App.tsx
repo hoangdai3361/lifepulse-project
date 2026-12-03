@@ -325,6 +325,7 @@ import type {
   FacilityKind,
   FloatingStatPill,
   GameEvent,
+  Gender,
   GodLawId,
   HallOfFameInduction,
   K12SchoolTier,
@@ -369,7 +370,12 @@ import {
   switchSaveSlot,
   updateSlotInSave,
 } from './utils/format';
-import { playDamageOuchSfx, playDisappointedSfx, soundEngine } from './utils/sound';
+import {
+  getAppearanceSfxKind,
+  playDamageOuchSfx,
+  playDisappointedSfx,
+  soundEngine,
+} from './utils/sound';
 import { DEFAULT_UI_THEME, resolveInitialUiTheme } from './utils/uiThemes';
 
 export default function App() {
@@ -430,6 +436,7 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<LocalizedText | null>(null);
   const [hurtFeedbackActive, setHurtFeedbackActive] = useState<boolean>(false);
   const [actionPopup, setActionPopup] = useState<ActionResultPopup | null>(null);
+  const [queuedAgeUpPopups, setQueuedAgeUpPopups] = useState<ActionResultPopup[]>([]);
   const [showCommandPuzzle, setShowCommandPuzzle] = useState<boolean>(false);
   const [activeBulletHell, setActiveBulletHell] = useState<BulletHellRequest | null>(null);
   const [activeMinigame, setActiveMinigame] = useState<ActiveMinigameRequest | null>(null);
@@ -515,9 +522,12 @@ export default function App() {
     };
   }, []);
 
-  const triggerOutcomeFeedback = (kind?: EventOutcomeFeedbackKind): boolean => {
+  const triggerOutcomeFeedback = (
+    kind?: EventOutcomeFeedbackKind,
+    gender?: Gender
+  ): boolean => {
     if (kind === 'ouch') {
-      playDamageOuchSfx();
+      playDamageOuchSfx(gender ?? life?.gender);
       setHurtFeedbackActive(true);
       if (hurtTimerRef.current !== null) {
         window.clearTimeout(hurtTimerRef.current);
@@ -564,6 +574,7 @@ export default function App() {
     setActiveEvent(null);
     setActiveMultiStageEvent(null);
     setActionPopup(null);
+    setQueuedAgeUpPopups([]);
     setActiveBulletHell(null);
     setActiveMinigame(null);
     setActiveStudyQuiz(null);
@@ -604,6 +615,7 @@ export default function App() {
     });
     setActiveDrawer(null);
     setActiveEvent(null);
+    setQueuedAgeUpPopups([]);
     setShowCasino(false);
     setActiveBulletHell(null);
     setActiveMinigame(null);
@@ -620,7 +632,7 @@ export default function App() {
       defaultTitle?: LocalizedText;
     }
   ) => {
-    const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback);
+    const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback, res.life.gender);
     if (!playedSpecialFeedback) {
       if (res.sound === 'positive') soundEngine.playPositive();
       else if (res.sound === 'negative') soundEngine.playNegative();
@@ -635,24 +647,45 @@ export default function App() {
       handleLifeDeath(res.life);
     } else {
       setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
-      const shouldShowPopup = Boolean(popupOpts?.showPopup || res.title);
+      const isMissedChance = Boolean(res.missedGoodChance);
+      const shouldShowPopup = Boolean(isMissedChance || popupOpts?.showPopup || res.title);
       if (shouldShowPopup) {
         setActionPopup({
           id: makeId('pop'),
-          icon: res.icon ?? popupOpts?.defaultIcon ?? 'activities',
-          title:
-            res.title ??
-            popupOpts?.defaultTitle ?? {
-              en: 'Action Outcome',
-              vi: 'Kết quả Hành động',
-            },
+          icon: isMissedChance
+            ? 'missedChance'
+            : res.icon ?? popupOpts?.defaultIcon ?? 'activities',
+          title: isMissedChance
+            ? {
+                en: 'Missed a Good Chance!',
+                vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
+              }
+            : res.title ??
+              popupOpts?.defaultTitle ?? {
+                en: 'Action Outcome',
+                vi: 'Kết quả Hành động',
+              },
+          ...(isMissedChance && (res.title ?? popupOpts?.defaultTitle)
+            ? { subtitle: res.title ?? popupOpts?.defaultTitle }
+            : {}),
           narrative: res.message,
           tone: res.tone,
           deltas: res.deltas,
+          missedGoodChance: isMissedChance,
         });
       }
     }
   };
+
+  const pendingActionEffectsRef = useRef<Array<() => void>>([]);
+
+  useEffect(() => {
+    if (pendingActionEffectsRef.current.length === 0) return;
+    const queue = pendingActionEffectsRef.current.splice(0);
+    for (const run of queue) {
+      run();
+    }
+  }, [save]);
 
   const applyFreshLifeAction = <T extends ActionResult>(
     compute: (curLife: LifeState) => T | null,
@@ -666,13 +699,80 @@ export default function App() {
       afterApply?: (res: T) => void;
     }
   ) => {
-    let captured: T | null = null;
+    let effectQueued = false;
     setSave((prev) => {
       const curLife = prev.activeLife;
       if (!curLife) return prev;
       const res = compute(curLife);
       if (!res) return prev;
-      captured = res;
+      if (!effectQueued) {
+        effectQueued = true;
+        pendingActionEffectsRef.current.push(() => {
+          const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback, res.life.gender);
+          if (!playedSpecialFeedback) {
+            if (res.sound === 'positive') soundEngine.playPositive();
+            else if (res.sound === 'negative') soundEngine.playNegative();
+            else if (res.sound === 'click') soundEngine.playClick();
+          }
+
+          showFloatingDeltas(res.deltas);
+          flashToast(res.message);
+
+          if (!res.life.alive) {
+            soundEngine.playDeath();
+            setActionPopup(null);
+            setActiveDrawer(null);
+            setActiveEvent(null);
+            setShowCasino(false);
+            setActiveBulletHell(null);
+            setActiveMinigame(null);
+            setActiveStudyQuiz(null);
+            setActiveEduChallenge(null);
+            setTombstone(createTombstone(res.life));
+          } else {
+            const isMissedChance = Boolean(res.missedGoodChance);
+            const showOpt =
+              isMissedChance ||
+              (typeof popupOpts?.showPopup === 'function'
+                ? popupOpts.showPopup(res)
+                : popupOpts?.showPopup);
+            if (Boolean(showOpt || res.title)) {
+              const resolvedIcon =
+                typeof popupOpts?.defaultIcon === 'function'
+                  ? popupOpts.defaultIcon(res)
+                  : popupOpts?.defaultIcon;
+              const resolvedTitle =
+                typeof popupOpts?.defaultTitle === 'function'
+                  ? popupOpts.defaultTitle(res)
+                  : popupOpts?.defaultTitle;
+              setActionPopup({
+                id: makeId('pop'),
+                icon: isMissedChance
+                  ? 'missedChance'
+                  : res.icon ?? resolvedIcon ?? 'activities',
+                title: isMissedChance
+                  ? {
+                      en: 'Missed a Good Chance!',
+                      vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
+                    }
+                  : res.title ??
+                    resolvedTitle ?? {
+                      en: 'Action Outcome',
+                      vi: 'Kết quả Hành động',
+                    },
+                ...(isMissedChance && (res.title ?? resolvedTitle)
+                  ? { subtitle: res.title ?? resolvedTitle }
+                  : {}),
+                narrative: res.message,
+                tone: res.tone,
+                deltas: res.deltas,
+                missedGoodChance: isMissedChance,
+              });
+            }
+          }
+          hooks?.afterApply?.(res);
+        });
+      }
       if (!res.life.alive) {
         const record = createTombstone(res.life);
         const updated = updateSlotInSave(prev, prev.activeSlotIndex, res.life);
@@ -688,58 +788,6 @@ export default function App() {
       }
       const updated = updateSlotInSave(prev, prev.activeSlotIndex, res.life);
       return hooks?.extraSaveTransform ? hooks.extraSaveTransform(updated, res) : updated;
-    });
-    queueMicrotask(() => {
-      if (!captured) return;
-      const res = captured;
-      if (res.sound === 'positive') soundEngine.playPositive();
-      else if (res.sound === 'negative') soundEngine.playNegative();
-      else if (res.sound === 'click') soundEngine.playClick();
-
-      showFloatingDeltas(res.deltas);
-      flashToast(res.message);
-
-      if (!res.life.alive) {
-        soundEngine.playDeath();
-        setActionPopup(null);
-        setActiveDrawer(null);
-        setActiveEvent(null);
-        setShowCasino(false);
-        setActiveBulletHell(null);
-        setActiveMinigame(null);
-        setActiveStudyQuiz(null);
-        setActiveEduChallenge(null);
-        setTombstone(createTombstone(res.life));
-      } else {
-        const showOpt =
-          typeof popupOpts?.showPopup === 'function'
-            ? popupOpts.showPopup(res)
-            : popupOpts?.showPopup;
-        if (Boolean(showOpt || res.title)) {
-          const resolvedIcon =
-            typeof popupOpts?.defaultIcon === 'function'
-              ? popupOpts.defaultIcon(res)
-              : popupOpts?.defaultIcon;
-          const resolvedTitle =
-            typeof popupOpts?.defaultTitle === 'function'
-              ? popupOpts.defaultTitle(res)
-              : popupOpts?.defaultTitle;
-          setActionPopup({
-            id: makeId('pop'),
-            icon: res.icon ?? resolvedIcon ?? 'activities',
-            title:
-              res.title ??
-              resolvedTitle ?? {
-                en: 'Action Outcome',
-                vi: 'Kết quả Hành động',
-              },
-            narrative: res.message,
-            tone: res.tone,
-            deltas: res.deltas,
-          });
-        }
-      }
-      hooks?.afterApply?.(res);
     });
   };
 
@@ -821,7 +869,9 @@ export default function App() {
       pendingHallOfFame ||
       activeMartialTournamentTier ||
       pendingMartialInviteTier ||
-      life.martialArtsProfile?.pendingInviteTier
+      life.martialArtsProfile?.pendingInviteTier ||
+      actionPopup ||
+      queuedAgeUpPopups.length > 0
     ) {
       return;
     }
@@ -831,7 +881,46 @@ export default function App() {
       return;
     }
     const hasDangerPopup = Boolean(res.multiStageEvent?.dangerCue || res.event?.dangerCue);
-    if (!hasDangerPopup) {
+    const isAppearanceLifeEventThisYear =
+      res.multiStageEvent?.category === 'appearance' ||
+      res.event?.id === 'model_scout_discovery';
+    const hasHigherPriorityOverlay = Boolean(
+      res.life.mutant?.pendingApotheosis ||
+        res.life.mutant?.pendingAwakening ||
+        res.life.pendingTrial ||
+        res.corporateBankruptcySummary ||
+        res.corporateFiscalReport ||
+        res.corporateDilemma ||
+        res.pendingHallOfFame ||
+        res.pendingScoutOffer ||
+        res.pendingSportMinigame ||
+        res.pendingMartialInviteTier ||
+        res.life.martialArtsProfile?.pendingInviteTier ||
+        res.triggerAge18Milestone ||
+        res.triggerKickedOutByParents ||
+        res.triggerMutantAwakening ||
+        res.ambushBulletHellTier ||
+        res.triggerSanityStabilizeCrisis
+    );
+    const willShowAppearancePopupFirst = Boolean(
+      res.appearanceComplimentPopup &&
+        !isAppearanceLifeEventThisYear &&
+        !hasHigherPriorityOverlay
+    );
+    const hasImmediateAppearanceSfx = Boolean(
+      willShowAppearancePopupFirst ||
+        (res.multiStageEvent &&
+          getAppearanceSfxKind({
+            icon: res.multiStageEvent.icon,
+            category: res.multiStageEvent.category,
+            eventTone: res.multiStageEvent.eventTone,
+            id: res.multiStageEvent.specId,
+          })) ||
+        res.event?.id === 'model_scout_discovery'
+    );
+    if (res.outcomeFeedback === 'disappointed') {
+      soundEngine.playDisappointedSfx();
+    } else if (!hasDangerPopup && !hasImmediateAppearanceSfx) {
       soundEngine.playAgeUp();
     }
     setSave((prev) => {
@@ -889,7 +978,31 @@ export default function App() {
       setActiveDrawer(null);
       setActiveMultiStageEvent(res.multiStageEvent);
     } else if (res.event) {
+      setActiveDrawer(null);
       setActiveEvent(res.event);
+    }
+
+    if (res.appearanceComplimentPopup && !isAppearanceLifeEventThisYear) {
+      if (hasHigherPriorityOverlay) {
+        setQueuedAgeUpPopups((prev) => [...prev, res.appearanceComplimentPopup!]);
+      } else {
+        setActiveDrawer(null);
+        setActionPopup(res.appearanceComplimentPopup);
+        const appearanceKind = getAppearanceSfxKind({
+          icon: res.appearanceComplimentPopup.icon,
+          popupTone: res.appearanceComplimentPopup.tone,
+        });
+        if (appearanceKind) {
+          soundEngine.playAppearanceSfx(appearanceKind);
+        } else if (
+          res.appearanceComplimentPopup.tone === 'negative' ||
+          res.appearanceComplimentPopup.tone === 'crime'
+        ) {
+          soundEngine.playNegative();
+        } else {
+          soundEngine.playPositive();
+        }
+      }
     }
   };
 
@@ -1003,13 +1116,13 @@ export default function App() {
       if (res.deltas.length > 0) showFloatingDeltas(res.deltas);
       if (res.died) {
         if (res.outcomeFeedback === 'ouch') {
-          triggerOutcomeFeedback('ouch');
+          triggerOutcomeFeedback('ouch', res.life.gender);
         }
         setActiveMultiStageEvent(null);
         handleLifeDeath(res.life);
         return;
       }
-      const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback);
+      const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback, res.life.gender);
       if (!playedSpecialFeedback) {
         if (res.tone === 'positive' || res.tone === 'milestone') {
           soundEngine.playPositive();
@@ -1022,6 +1135,25 @@ export default function App() {
       setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
       if (res.completed) {
         setActiveMultiStageEvent(null);
+        if (res.missedGoodChance) {
+          setActionPopup({
+            id: makeId('pop'),
+            icon: 'missedChance',
+            title: {
+              en: 'Missed a Good Chance!',
+              vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
+            },
+            ...(res.eventTitle ? { subtitle: res.eventTitle } : {}),
+            narrative:
+              res.finalText ?? {
+                en: 'You let a promising opportunity slip away.',
+                vi: 'Bạn vừa để tuột mất một cơ hội đầy hứa hẹn.',
+              },
+            tone: res.tone,
+            deltas: res.deltas,
+            missedGoodChance: true,
+          });
+        }
       } else {
         setActiveMultiStageEvent(res.nextActiveEvent);
       }
@@ -1145,6 +1277,17 @@ export default function App() {
   const effectiveMartialInviteTier: TournamentTierId | null =
     pendingMartialInviteTier ?? life?.martialArtsProfile?.pendingInviteTier ?? null;
 
+  const isAppearanceActionPopup = Boolean(
+    actionPopup &&
+      (actionPopup.icon === 'appearanceAdmiration' ||
+        actionPopup.icon === 'appearanceBullying')
+  );
+  const hasQueuedAppearancePopup = Boolean(
+    queuedAgeUpPopups.length > 0 &&
+      (queuedAgeUpPopups[0].icon === 'appearanceAdmiration' ||
+        queuedAgeUpPopups[0].icon === 'appearanceBullying')
+  );
+
   // Strict Sequential Modal Queue Priority (prevents overlapping popups or soft-locks)
   const activeOverlay = showCreator
     ? 'creator'
@@ -1170,8 +1313,6 @@ export default function App() {
     ? 'minigame'
     : weddingPartner && life
     ? 'wedding'
-    : actionPopup
-    ? 'actionPopup'
     : examCountry && life
     ? 'exam'
     : life && life.pendingTrial
@@ -1192,6 +1333,10 @@ export default function App() {
     ? 'scoutOffer'
     : pendingSportMinigame && life
     ? 'sportMinigame'
+    : isAppearanceActionPopup
+    ? 'actionPopup'
+    : hasQueuedAppearancePopup
+    ? 'queuedAppearance'
     : (activeMultiStageEvent || activeEvent) && life
     ? 'event'
     : activeStudyQuiz && life
@@ -1202,12 +1347,78 @@ export default function App() {
     ? 'commandPuzzle'
     : showCasino && life
     ? 'casino'
+    : actionPopup
+    ? 'actionPopup'
     : null;
+
+  useEffect(() => {
+    const canFlushQueuedPopup =
+      activeOverlay === null ||
+      (activeOverlay === 'queuedAppearance' && hasQueuedAppearancePopup);
+    if (
+      queuedAgeUpPopups.length === 0 ||
+      !canFlushQueuedPopup ||
+      activeDrawer !== null ||
+      !life ||
+      !life.alive
+    ) {
+      return;
+    }
+    const [nextPopup, ...rest] = queuedAgeUpPopups;
+    setQueuedAgeUpPopups(rest);
+    setActionPopup(nextPopup);
+    const appearanceKind = getAppearanceSfxKind({
+      icon: nextPopup.icon,
+      popupTone: nextPopup.tone,
+    });
+    if (appearanceKind) {
+      soundEngine.playAppearanceSfx(appearanceKind);
+    } else if (nextPopup.tone === 'positive' || nextPopup.tone === 'milestone') {
+      soundEngine.playPositive();
+    } else if (nextPopup.tone === 'negative' || nextPopup.tone === 'crime') {
+      soundEngine.playNegative();
+    }
+  }, [queuedAgeUpPopups, activeOverlay, hasQueuedAppearancePopup, activeDrawer, life]);
+
+  const headerDividerColor = isGodMode
+    ? 'border-amber-400/20'
+    : isMutantMode
+    ? 'border-purple-900/50'
+    : isMidnight
+    ? 'border-slate-800'
+    : isPink
+    ? 'border-pink-100'
+    : isEditorial
+    ? 'border-stone-200/80'
+    : 'border-slate-200/80';
+
+  const utilPillColors = darkChrome
+    ? {
+        slots:
+          'bg-sky-950/65 hover:bg-sky-900/75 text-sky-100 border border-sky-500/50',
+        ribbons:
+          'bg-amber-950/65 hover:bg-amber-900/75 text-amber-100 border border-amber-500/50',
+        bio: 'bg-rose-950/65 hover:bg-rose-900/75 text-rose-100 border border-rose-500/50',
+        grave:
+          'bg-violet-950/65 hover:bg-violet-900/75 text-violet-100 border border-violet-500/50',
+        newLife:
+          'bg-emerald-950/65 hover:bg-emerald-900/75 text-emerald-100 border border-emerald-500/50',
+      }
+    : {
+        slots: 'bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300',
+        ribbons:
+          'bg-amber-100/90 hover:bg-amber-200 text-amber-950 border border-amber-300',
+        bio: 'bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-300',
+        grave:
+          'bg-violet-50 hover:bg-violet-100 text-violet-900 border border-violet-300',
+        newLife:
+          'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300',
+      };
 
   const renderUtilityButtons = (spreadFull = false) => (
     <div
       className={`flex items-center ${
-        spreadFull ? 'gap-1.5 w-full' : 'gap-0.5 sm:gap-1 shrink-0 ml-auto'
+        spreadFull ? 'gap-1.5 w-full' : 'gap-1 shrink-0'
       }`}
     >
       <button
@@ -1219,23 +1430,11 @@ export default function App() {
         data-testid="header-save-slots-btn"
         aria-label={t('saveSlotsTitle', lang)}
         title={t('saveSlotsTitle', lang)}
-        className={`h-7 px-1 sm:px-1.5 text-[10px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 transition-colors ${
+        className={`h-7 px-2 text-[10px] font-bold rounded-full flex items-center justify-center gap-1 transition-colors active:scale-95 ${
           spreadFull ? 'flex-1' : ''
-        } ${
-          isBento
-            ? 'rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300'
-            : isPink
-            ? 'rounded-xl bg-pink-100/85 hover:bg-pink-200/85 text-pink-900 border border-pink-300'
-            : isMidnight
-            ? 'rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700'
-            : isBitlife
-            ? 'rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-2xs'
-            : isMutantMode
-            ? 'rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-purple-800/60'
-            : 'rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200'
-        }`}
+        } ${utilPillColors.slots}`}
       >
-        <ActionLogo name="saveSlots" size={14} />
+        <ActionLogo name="saveSlots" size={16} />
         <span className="font-mono-nums">S{save.activeSlotIndex + 1}</span>
       </button>
       <button
@@ -1247,23 +1446,11 @@ export default function App() {
         data-testid="header-ribbon-gallery-btn"
         aria-label={t('ribbonGalleryTitle', lang)}
         title={t('ribbonGalleryTitle', lang)}
-        className={`h-7 px-1 sm:px-1.5 text-[10px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 transition-colors ${
+        className={`h-7 px-2 text-[10px] font-bold rounded-full flex items-center justify-center gap-1 transition-colors active:scale-95 ${
           spreadFull ? 'flex-1' : ''
-        } ${
-          isBento
-            ? 'rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
-            : isPink
-            ? 'rounded-xl bg-rose-100/85 hover:bg-rose-200/85 text-rose-900 border border-rose-300'
-            : isMidnight
-            ? 'rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700'
-            : isBitlife
-            ? 'rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-2xs'
-            : isMutantMode
-            ? 'rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-purple-800/60'
-            : 'rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200'
-        }`}
+        } ${utilPillColors.ribbons}`}
       >
-        <ActionLogo name="ribbonGallery" size={14} />
+        <ActionLogo name="ribbonGallery" size={16} />
         <span className="font-mono-nums">{save.unlockedRibbons.length}</span>
       </button>
       <button
@@ -1275,46 +1462,22 @@ export default function App() {
         data-testid="header-biography-btn"
         aria-label={t('biographyTitle', lang)}
         title={t('biographyTitle', lang)}
-        className={`h-7 px-1 sm:px-1.5 text-[10px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 transition-colors ${
+        className={`h-7 w-7 text-[10px] font-bold rounded-full flex items-center justify-center transition-colors active:scale-95 ${
           spreadFull ? 'flex-1' : ''
-        } ${
-          isBento
-            ? 'rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300'
-            : isPink
-            ? 'rounded-xl bg-fuchsia-100/85 hover:bg-fuchsia-200/85 text-fuchsia-900 border border-fuchsia-300'
-            : isMidnight
-            ? 'rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700'
-            : isBitlife
-            ? 'rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-2xs'
-            : isMutantMode
-            ? 'rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-purple-800/60'
-            : 'rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'
-        }`}
+        } ${utilPillColors.bio}`}
       >
-        <ActionLogo name="biographyChart" size={14} />
+        <ActionLogo name="biographyChart" size={16} />
       </button>
       <button
         type="button"
         onClick={() => setActiveDrawer('graveyard')}
         aria-label={t('graveyardTitle', lang)}
         title={t('graveyardTitle', lang)}
-        className={`h-7 px-1 sm:px-1.5 text-[10px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 transition-colors ${
+        className={`h-7 px-2 text-[10px] font-bold rounded-full flex items-center justify-center gap-1 transition-colors active:scale-95 ${
           spreadFull ? 'flex-1' : ''
-        } ${
-          isBento
-            ? 'rounded-xl bg-violet-100 hover:bg-violet-200 text-violet-900 border border-violet-300'
-            : isPink
-            ? 'rounded-xl bg-purple-100/85 hover:bg-purple-200/85 text-purple-900 border border-purple-300'
-            : isMidnight
-            ? 'rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700'
-            : isBitlife
-            ? 'rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 shadow-2xs'
-            : isMutantMode
-            ? 'rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-purple-800/60'
-            : 'rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700'
-        }`}
+        } ${utilPillColors.grave}`}
       >
-        <ActionLogo name="graveyard" size={14} />
+        <ActionLogo name="graveyard" size={16} />
         <span className="font-mono-nums">{save.graveyard.length}</span>
       </button>
       <button
@@ -1325,118 +1488,82 @@ export default function App() {
         }}
         aria-label={t('newLifeBtn', lang)}
         title={t('newLifeBtn', lang)}
-        className={`h-7 px-1 sm:px-1.5 text-[10px] font-bold flex items-center justify-center gap-0.5 sm:gap-1 border transition-colors ${
+        className={`h-7 w-7 text-[10px] font-bold rounded-full flex items-center justify-center transition-colors active:scale-95 ${
           spreadFull ? 'flex-1' : ''
-        } ${
-          isBento
-            ? 'rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border-emerald-300'
-            : isPink
-            ? 'rounded-xl bg-emerald-100/90 hover:bg-emerald-200/90 text-emerald-900 border-emerald-300'
-            : isMidnight
-            ? 'rounded-lg bg-cyan-950/70 hover:bg-cyan-900/70 text-cyan-200 border-cyan-700/70'
-            : isBitlife
-            ? 'rounded-lg bg-white hover:bg-slate-50 text-blue-700 border-slate-300 shadow-2xs'
-            : isMutantMode
-            ? 'rounded-lg bg-purple-950/80 hover:bg-purple-900 text-purple-100 border-purple-600/70'
-            : 'rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200'
-        }`}
+        } ${utilPillColors.newLife}`}
       >
-        <ActionLogo name="newLife" size={14} />
+        <ActionLogo name="newLife" size={16} />
       </button>
     </div>
   );
 
   const renderHeaderFinanceRow = () => {
-    if (!life || isBitlife) return null;
-    const dividerColor = isGodMode
-      ? 'border-amber-400/20'
-      : isMutantMode
-      ? 'border-purple-900/50'
-      : isMidnight
-      ? 'border-slate-800'
-      : isPink
-      ? 'border-pink-100'
-      : isEditorial
-      ? 'border-stone-200/80'
-      : 'border-slate-100';
+    if (isBitlife) return null;
     return (
       <div
-        className={`mt-2 pt-1.5 border-t ${dividerColor} flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0`}
+        className={`mt-2 pt-2 border-t ${headerDividerColor} flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0`}
       >
-        <div className="flex items-center gap-2 min-w-0 shrink-0">
-          <div
-            className="shrink-0"
-            title={formatCurrencyExact(life.cash, currency)}
-          >
-            <span
-              className={`text-[10px] font-semibold block leading-none whitespace-nowrap ${
-                isMidnight
-                  ? 'text-slate-400'
-                  : darkChrome
-                  ? 'text-indigo-200/65'
-                  : isPink
-                  ? 'text-pink-500/85'
-                  : 'text-slate-400'
-              }`}
-            >
-              {t('cashBalance', lang)}
-            </span>
-            <span
-              data-testid="header-cash-val"
-              className={`block text-[12px] sm:text-[13px] font-extrabold font-mono-nums mt-0.5 whitespace-nowrap ${
-                life.cash < 0
-                  ? 'text-rose-500'
-                  : darkChrome
-                  ? 'text-emerald-400'
-                  : 'text-emerald-700'
-              }`}
-            >
-              {formatCurrency(life.cash, currency, lang)}
-            </span>
+        {life ? (
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+            <div className="leading-tight">
+              <div
+                className={`text-[10px] font-semibold ${
+                  darkChrome
+                    ? 'text-slate-400'
+                    : isPink
+                    ? 'text-pink-600/80'
+                    : 'text-slate-400'
+                }`}
+              >
+                {t('cashBalance', lang)}
+              </div>
+              <div
+                data-testid="header-cash-val"
+                title={formatCurrencyExact(life.cash, currency)}
+                className={`text-xs sm:text-[13px] font-extrabold font-mono-nums whitespace-nowrap ${
+                  life.cash < 0
+                    ? 'text-rose-500'
+                    : darkChrome
+                    ? 'text-emerald-400'
+                    : 'text-emerald-700'
+                }`}
+              >
+                {formatCurrency(life.cash, currency, lang)}
+              </div>
+            </div>
+
+            <div className={`pl-2.5 border-l ${headerDividerColor} leading-tight`}>
+              <div
+                className={`text-[10px] font-semibold ${
+                  darkChrome
+                    ? 'text-slate-400'
+                    : isPink
+                    ? 'text-pink-600/80'
+                    : 'text-slate-400'
+                }`}
+              >
+                {t('netWorth', lang)}
+              </div>
+              <div
+                data-testid="header-networth-val"
+                title={formatCurrencyExact(netWorth, currency)}
+                className={`text-xs sm:text-[13px] font-extrabold font-mono-nums whitespace-nowrap ${
+                  isGodMode
+                    ? 'text-amber-200'
+                    : darkChrome
+                    ? 'text-white'
+                    : isPink
+                    ? 'text-[#500724]'
+                    : 'text-slate-900'
+                }`}
+              >
+                {formatCurrency(netWorth, currency, lang)}
+              </div>
+            </div>
           </div>
-          <div
-            className={`pl-2 border-l shrink-0 ${
-              isGodMode
-                ? 'border-amber-400/25'
-                : isMutantMode
-                ? 'border-purple-900/60'
-                : isMidnight
-                ? 'border-slate-700'
-                : isPink
-                ? 'border-pink-200'
-                : 'border-slate-200'
-            }`}
-            title={formatCurrencyExact(netWorth, currency)}
-          >
-            <span
-              className={`text-[10px] font-semibold block leading-none whitespace-nowrap ${
-                isMidnight
-                  ? 'text-slate-400'
-                  : darkChrome
-                  ? 'text-indigo-200/65'
-                  : isPink
-                  ? 'text-pink-500/85'
-                  : 'text-slate-400'
-              }`}
-            >
-              {t('netWorth', lang)}
-            </span>
-            <span
-              data-testid="header-networth-val"
-              className={`block text-[12px] sm:text-[13px] font-bold font-mono-nums mt-0.5 whitespace-nowrap ${
-                isMidnight
-                  ? 'text-slate-100'
-                  : darkChrome
-                  ? 'text-indigo-100'
-                  : isPink
-                  ? 'text-[#500724]'
-                  : 'text-slate-800'
-              }`}
-            >
-              {formatCurrency(netWorth, currency, lang)}
-            </span>
-          </div>
-        </div>
+        ) : (
+          <div />
+        )}
 
         {renderUtilityButtons(false)}
       </div>
@@ -1600,58 +1727,57 @@ export default function App() {
               </div>
             )}
 
-            {/* Shifted Right Column: Identity + Controls (top) and Cash/Net Worth (bottom, full width) */}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2">
-                {/* Character Identity */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {isGodMode ? (
-                      <span
-                        className="inline-flex rounded-full ring-1 ring-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.65)] shrink-0"
-                        data-testid="godhood-halo-avatar"
-                      >
-                        <ActionLogo name="apotheosis" size={18} />
-                      </span>
-                    ) : isMutantMode ? (
-                      <span className="inline-flex rounded-full ring-1 ring-rose-500/80 shadow-sm shadow-rose-600/40 shrink-0">
-                        <ActionLogo name="mutantHub" size={18} />
-                      </span>
-                    ) : (
-                      <span className="text-sm leading-none shrink-0" aria-hidden="true">
-                        {country.flag}
-                      </span>
-                    )}
-                    <h1
-                      className={`text-sm sm:text-[15px] font-extrabold truncate leading-tight ${
-                        isGodMode
-                          ? 'text-amber-200'
-                          : isMutantMode || isMidnight
-                          ? 'text-white'
-                          : isBitlife
-                          ? 'text-[#1D4ED8] underline decoration-2 underline-offset-2'
-                          : isPink
-                          ? 'text-[#500724]'
-                          : 'text-slate-900'
-                      }`}
+            {/* Identity & Top-Right Action Icons (or Cash/Net Worth in BitLife) */}
+            <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {isGodMode ? (
+                    <span
+                      className="inline-flex rounded-full ring-1 ring-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.65)] shrink-0"
+                      data-testid="godhood-halo-avatar"
                     >
-                      {life ? life.name : t('appName', lang)}
-                    </h1>
-                    {isBitlife && life && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playClick();
-                          setShowBiography(true);
-                        }}
-                        aria-label={t('biographyTitle', lang)}
-                        title={t('biographyTitle', lang)}
-                        className="w-4 h-4 rounded bg-[#0284C7] hover:bg-[#0369A1] text-white text-[10px] font-black flex items-center justify-center shrink-0 shadow-2xs"
-                      >
-                        i
-                      </button>
-                    )}
-                    {isGodMode ? (
+                      <ActionLogo name="apotheosis" size={18} />
+                    </span>
+                  ) : isMutantMode ? (
+                    <span className="inline-flex rounded-full ring-1 ring-rose-500/80 shadow-sm shadow-rose-600/40 shrink-0">
+                      <ActionLogo name="mutantHub" size={18} />
+                    </span>
+                  ) : (
+                    <span className="text-sm leading-none shrink-0" aria-hidden="true">
+                      {country.flag}
+                    </span>
+                  )}
+                  <h1
+                    className={`text-sm sm:text-[15px] font-extrabold truncate leading-tight ${
+                      isGodMode
+                        ? 'text-amber-200'
+                        : isMutantMode || isMidnight
+                        ? 'text-white'
+                        : isBitlife
+                        ? 'text-[#1D4ED8] underline decoration-2 underline-offset-2'
+                        : isPink
+                        ? 'text-[#500724]'
+                        : 'text-slate-900'
+                    }`}
+                  >
+                    {life ? life.name : t('appName', lang)}
+                  </h1>
+                  {isBitlife && life && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playClick();
+                        setShowBiography(true);
+                      }}
+                      aria-label={t('biographyTitle', lang)}
+                      title={t('biographyTitle', lang)}
+                      className="w-4 h-4 rounded bg-[#0284C7] hover:bg-[#0369A1] text-white text-[10px] font-black flex items-center justify-center shrink-0 shadow-2xs"
+                    >
+                      i
+                    </button>
+                  )}
+                  {life &&
+                    (isGodMode ? (
                       <span
                         data-testid="godhood-immortal-badge"
                         className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950"
@@ -1659,7 +1785,7 @@ export default function App() {
                         {t('godModeBadge', lang)}
                       </span>
                     ) : (
-                      life?.isMutant && (
+                      life.isMutant && (
                         <span
                           className={`px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 ${
                             life.isInsane
@@ -1676,207 +1802,203 @@ export default function App() {
                             : t('mutantBadge', lang)}
                         </span>
                       )
-                    )}
-                    {!isGodMode && life?.nepo?.isNepoBaby && (
-                      <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 bg-amber-500 text-white">
-                        {t('nepoBadge', lang)}
-                      </span>
-                    )}
-                    {(life?.generationNumber ?? 1) > 1 && (
-                      <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 bg-yellow-600 text-white font-mono-nums">
-                        {t('generationBadge', lang)} {life?.generationNumber}
-                      </span>
-                    )}
-                    {!isGodMode && life && getEffectiveHousingSituation(life).situation === 'homeless' && (
-                      <span
-                        data-testid="homeless-header-badge"
-                        className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 bg-rose-600 text-white"
-                      >
-                        {l(getEffectiveHousingSituation(life).label, lang)}
-                      </span>
-                    )}
-                  </div>
-
-                  {life && (
-                    <div
-                      className={`text-[11px] font-medium truncate mt-0.5 ${
-                        isGodMode
-                          ? 'text-indigo-200/90'
-                          : isMutantMode
-                          ? 'text-purple-200/80'
-                          : isMidnight
-                          ? 'text-slate-400'
-                          : isBitlife
-                          ? 'text-slate-600 font-semibold'
-                          : isPink
-                          ? 'text-pink-700/80'
-                          : 'text-slate-500'
-                      }`}
+                    ))}
+                  {life && !isGodMode && life.nepo?.isNepoBaby && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 bg-amber-500 text-white">
+                      {t('nepoBadge', lang)}
+                    </span>
+                  )}
+                  {life && (life.generationNumber ?? 1) > 1 && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 bg-yellow-600 text-white font-mono-nums">
+                      {t('generationBadge', lang)} {life.generationNumber}
+                    </span>
+                  )}
+                  {life && !isGodMode && getEffectiveHousingSituation(life).situation === 'homeless' && (
+                    <span
+                      data-testid="homeless-header-badge"
+                      className="px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 bg-rose-600 text-white"
                     >
-                      {isGodMode && life.godhood
-                        ? `${t('ageLabel', lang)} ${life.age} · ${t('godImmortalTag', lang)} · ${t('godChronicleYearsLabel', lang)}: ${life.godhood.yearsAsGod}`
-                        : `${t('ageLabel', lang)} ${life.age} · ${l(life.cityName, lang)} · ${
-                            isMutantMode && mutantStage
-                              ? l(mutantStage.label, lang)
-                              : life.career && !life.career.retired
-                              ? `${l(life.career.title, lang)}${
-                                  life.company?.isPublic ? ` (${life.company.ticker})` : ''
-                                }`
-                              : life.education.schoolName
-                              ? l(life.education.schoolName, lang)
-                              : l(BACKGROUND_LABELS[life.familyBackground], lang)
-                          }`}
-                    </div>
+                      {l(getEffectiveHousingSituation(life).label, lang)}
+                    </span>
                   )}
                 </div>
 
-                {/* Top-Right: BitLife shows Cash & Net Worth at top-right; other themes show Theme/Sound/Settings */}
-                {isBitlife ? (
-                  life && (
-                    <div className="text-right shrink-0 leading-tight">
-                      <div
-                        data-testid="header-cash-val"
-                        title={formatCurrencyExact(life.cash, currency)}
-                        className={`text-[15px] sm:text-[16px] font-extrabold font-mono-nums whitespace-nowrap ${
-                          life.cash < 0 ? 'text-rose-600' : 'text-emerald-700'
+                {life && (
+                  <div
+                    className={`text-[11px] font-medium truncate mt-0.5 ${
+                      isGodMode
+                        ? 'text-indigo-200/90'
+                        : isMutantMode
+                        ? 'text-purple-200/80'
+                        : isMidnight
+                        ? 'text-slate-400'
+                        : isBitlife
+                        ? 'text-slate-600 font-semibold'
+                        : isPink
+                        ? 'text-pink-700/80'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {isGodMode && life.godhood
+                      ? `${t('ageLabel', lang)} ${life.age} · ${t('godImmortalTag', lang)} · ${t('godChronicleYearsLabel', lang)}: ${life.godhood.yearsAsGod}`
+                      : `${t('ageLabel', lang)} ${life.age} · ${l(life.cityName, lang)} · ${
+                          isMutantMode && mutantStage
+                            ? l(mutantStage.label, lang)
+                            : life.career && !life.career.retired
+                            ? `${l(life.career.title, lang)}${
+                                life.company?.isPublic ? ` (${life.company.ticker})` : ''
+                              }`
+                            : life.education.schoolName
+                            ? l(life.education.schoolName, lang)
+                            : l(BACKGROUND_LABELS[life.familyBackground], lang)
                         }`}
-                      >
-                        {formatCurrency(life.cash, currency, lang)}
-                      </div>
-                      <div className="text-[10px] font-semibold text-slate-600 whitespace-nowrap">
-                        {t('cashBalance', lang)}
-                      </div>
-                      <div
-                        className="text-[10px] font-semibold text-slate-600 whitespace-nowrap mt-0.5"
-                        title={formatCurrencyExact(netWorth, currency)}
-                      >
-                        <span>{t('netWorth', lang)}: </span>
-                        <span
-                          data-testid="header-networth-val"
-                          className="font-bold font-mono-nums text-slate-800"
-                        >
-                          {formatCurrency(netWorth, currency, lang)}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                ) : (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      data-testid="header-theme-btn"
-                      aria-label={t('themePickerBtnLabel', lang)}
-                      title={t('themePickerBtnLabel', lang)}
-                      onClick={() => {
-                        soundEngine.playClick();
-                        setShowThemePicker(true);
-                      }}
-                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border backdrop-blur-sm flex items-center justify-center transition-colors active:scale-95 ${
-                        isGodMode
-                          ? 'bg-slate-900/90 border-amber-400/40 text-amber-200 hover:bg-slate-800'
-                          : isMutantMode
-                          ? 'bg-zinc-900/90 border-purple-800/70 text-zinc-200 hover:bg-zinc-800'
-                          : isMidnight
-                          ? 'bg-slate-800/90 border-slate-700 text-cyan-300 hover:bg-slate-700'
-                          : isEditorial
-                          ? 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200/80'
-                          : isPink
-                          ? 'bg-pink-50 border-pink-200 text-pink-700 hover:bg-pink-100'
-                          : 'bg-slate-100/90 border-slate-200 text-slate-700 hover:bg-slate-200/90'
-                      }`}
-                    >
-                      <ThemePaletteIcon className="w-4 h-4" />
-                    </button>
-
-                    {/* Sound Toggle */}
-                    <button
-                      type="button"
-                      data-testid="header-sound-btn"
-                      aria-label={save.muted ? t('unmuteLabel', lang) : t('muteLabel', lang)}
-                      title={save.muted ? t('unmuteLabel', lang) : t('muteLabel', lang)}
-                      onClick={() =>
-                        setSave((prev) => ({ ...prev, muted: !prev.muted }))
-                      }
-                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border backdrop-blur-sm flex items-center justify-center transition-colors active:scale-95 ${
-                        isGodMode
-                          ? 'bg-slate-900/90 border-amber-400/40 text-amber-200 hover:bg-slate-800'
-                          : isMutantMode
-                          ? 'bg-zinc-900/90 border-purple-800/70 text-zinc-200 hover:bg-zinc-800'
-                          : isMidnight
-                          ? 'bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-700'
-                          : isEditorial
-                          ? 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200/80'
-                          : isPink
-                          ? 'bg-pink-50 border-pink-200 text-pink-700 hover:bg-pink-100'
-                          : 'bg-slate-100/90 border-slate-200 text-slate-700 hover:bg-slate-200/90'
-                      }`}
-                    >
-                      {save.muted ? (
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="w-4 h-4"
-                          aria-hidden="true"
-                        >
-                          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                          <line x1="22" y1="9" x2="16" y2="15" />
-                          <line x1="16" y1="9" x2="22" y2="15" />
-                        </svg>
-                      ) : (
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="w-4 h-4"
-                          aria-hidden="true"
-                        >
-                          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                        </svg>
-                      )}
-                    </button>
-
-                    {/* Settings Button (Language, Currency, Theme & Sound Modal) */}
-                    <button
-                      type="button"
-                      data-testid="header-settings-btn"
-                      aria-label={t('settingsBtnLabel', lang)}
-                      title={t('settingsTitle', lang)}
-                      onClick={() => {
-                        soundEngine.playClick();
-                        setShowSettings(true);
-                      }}
-                      className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border backdrop-blur-sm flex items-center justify-center transition-colors active:scale-95 ${
-                        isGodMode
-                          ? 'bg-slate-900/90 border-amber-400/40 text-amber-200 hover:bg-slate-800'
-                          : isMutantMode
-                          ? 'bg-zinc-900/90 border-purple-800/70 text-zinc-200 hover:bg-zinc-800'
-                          : isMidnight
-                          ? 'bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-700'
-                          : isEditorial
-                          ? 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200/80'
-                          : isPink
-                          ? 'bg-pink-50 border-pink-200 text-pink-700 hover:bg-pink-100'
-                          : 'bg-slate-100/90 border-slate-200 text-slate-700 hover:bg-slate-200/90'
-                      }`}
-                    >
-                      <SettingsGearIcon className="w-4 h-4" />
-                    </button>
                   </div>
                 )}
               </div>
+
+              {isBitlife ? (
+                life && (
+                  <div className="text-right shrink-0 leading-tight">
+                    <div
+                      data-testid="header-cash-val"
+                      title={formatCurrencyExact(life.cash, currency)}
+                      className={`text-[15px] sm:text-[16px] font-extrabold font-mono-nums whitespace-nowrap ${
+                        life.cash < 0 ? 'text-rose-600' : 'text-emerald-700'
+                      }`}
+                    >
+                      {formatCurrency(life.cash, currency, lang)}
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-600 whitespace-nowrap">
+                      {t('cashBalance', lang)}
+                    </div>
+                    <div
+                      className="text-[10px] font-semibold text-slate-600 whitespace-nowrap mt-0.5"
+                      title={formatCurrencyExact(netWorth, currency)}
+                    >
+                      <span>{t('netWorth', lang)}: </span>
+                      <span
+                        data-testid="header-networth-val"
+                        className="font-bold font-mono-nums text-slate-900"
+                      >
+                        {formatCurrency(netWorth, currency, lang)}
+                      </span>
+                    </div>
+                  </div>
+                )
+              ) : (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="header-theme-btn"
+                    aria-label={t('themePickerBtnLabel', lang)}
+                    title={t('themePickerBtnLabel', lang)}
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setShowThemePicker(true);
+                    }}
+                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center transition-colors active:scale-95 ${
+                      isGodMode
+                        ? 'bg-[#141126] hover:bg-[#1d1838] border-amber-400/40 text-amber-300'
+                        : isMutantMode
+                        ? 'bg-zinc-900/90 hover:bg-zinc-800 border-purple-700/60 text-fuchsia-300'
+                        : isMidnight
+                        ? 'bg-cyan-950/40 hover:bg-cyan-900/50 border-cyan-500/45 text-cyan-400'
+                        : isPink
+                        ? 'bg-pink-50 hover:bg-pink-100 border-pink-200 text-pink-700'
+                        : isEditorial
+                        ? 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <ThemePaletteIcon className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="header-sound-btn"
+                    aria-label={save.muted ? t('unmuteLabel', lang) : t('muteLabel', lang)}
+                    title={save.muted ? t('unmuteLabel', lang) : t('muteLabel', lang)}
+                    onClick={() =>
+                      setSave((prev) => ({ ...prev, muted: !prev.muted }))
+                    }
+                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center transition-colors active:scale-95 ${
+                      isGodMode
+                        ? 'bg-[#141126] hover:bg-[#1d1838] border-amber-400/40 text-amber-200'
+                        : isMutantMode
+                        ? 'bg-zinc-900/90 hover:bg-zinc-800 border-purple-700/60 text-purple-200'
+                        : isMidnight
+                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
+                        : isPink
+                        ? 'bg-pink-50 hover:bg-pink-100 border-pink-200 text-pink-700'
+                        : isEditorial
+                        ? 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {save.muted ? (
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-4 h-4"
+                        aria-hidden="true"
+                      >
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        <line x1="22" y1="9" x2="16" y2="15" />
+                        <line x1="16" y1="9" x2="22" y2="15" />
+                      </svg>
+                    ) : (
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-4 h-4"
+                        aria-hidden="true"
+                      >
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                      </svg>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="header-settings-btn"
+                    aria-label={t('settingsBtnLabel', lang)}
+                    title={t('settingsTitle', lang)}
+                    onClick={() => {
+                      soundEngine.playClick();
+                      setShowSettings(true);
+                    }}
+                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl border flex items-center justify-center transition-colors active:scale-95 ${
+                      isGodMode
+                        ? 'bg-[#141126] hover:bg-[#1d1838] border-amber-400/40 text-amber-200'
+                        : isMutantMode
+                        ? 'bg-zinc-900/90 hover:bg-zinc-800 border-purple-700/60 text-purple-200'
+                        : isMidnight
+                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
+                        : isPink
+                        ? 'bg-pink-50 hover:bg-pink-100 border-pink-200 text-pink-700'
+                        : isEditorial
+                        ? 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <SettingsGearIcon className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Full-width Cash + Net Worth + 5 utility buttons row across all UIs so full amounts never truncate */}
+          {/* Finance & Utility Row (Cash | Net Worth + Save/Ribbon/Bio/Graveyard/NewLife pills) */}
           {renderHeaderFinanceRow()}
 
           {/* CELESTIAL GODHOOD METERS (NEW GOD OF THE WORLD PHASE) */}
@@ -1990,14 +2112,14 @@ export default function App() {
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between text-[11px] font-black">
-                    <span className="text-fuchsia-300 truncate">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px] font-black">
+                    <span className="text-fuchsia-300 shrink-0">
                       {mutantAwakened ? t('powerBarLabel', lang) : t('mutantDormantBadge', lang)}:{' '}
                       <span className="text-white font-mono-nums">
                         {formatPowerNumber(mutantPower, lang)}
                       </span>
                     </span>
-                    <span className="text-[10px] font-bold text-zinc-400 shrink-0 ml-2">
+                    <span className="text-[10px] font-bold text-zinc-400 whitespace-nowrap">
                       {t('humanityThresholdLabel', lang)}: {formatPowerNumber(HUMANITY_POWER_THRESHOLD, lang)}
                     </span>
                   </div>
@@ -2928,6 +3050,12 @@ export default function App() {
           lang={lang}
           canCancel={Boolean(life && life.alive)}
           targetSlotNumber={(creatorTargetSlot ?? save.activeSlotIndex) + 1}
+          initialAdminUnlocked={Boolean(save.adminCreatorUnlocked)}
+          onUnlockAdmin={() =>
+            setSave((prev) =>
+              prev.adminCreatorUnlocked ? prev : { ...prev, adminCreatorUnlocked: true }
+            )
+          }
           onCancel={() => {
             setCreatorTargetSlot(null);
             setShowCreator(false);
@@ -4274,6 +4402,9 @@ export default function App() {
                   message: res.message,
                   tone: res.tone,
                   sound: res.sound,
+                  outcomeFeedback: res.outcomeFeedback,
+                  missedGoodChance: res.missedGoodChance,
+                  title: res.title,
                 };
               },
               {
@@ -4309,7 +4440,13 @@ export default function App() {
           lang={lang}
           currency={currency}
           isMutant={isMutantMode}
-          onClose={() => setActionPopup(null)}
+          onClose={() => {
+            setActionPopup(null);
+            if (age18PendingMoveOut) {
+              setAge18PendingMoveOut(false);
+              setAge18Stage('move_out_prompt');
+            }
+          }}
         />
       )}
 
@@ -4476,16 +4613,13 @@ export default function App() {
         <EntranceExamModal
           countryCode={examCountry}
           lang={lang}
+          smarts={life.stats.smarts}
           onSubmit={(input) => {
             setExamCountry(null);
             applyFreshLifeAction((curLife) => submitEntranceExam(curLife, input), {
               showPopup: true,
               defaultIcon: 'entranceExam',
             });
-            if (age18PendingMoveOut) {
-              setAge18PendingMoveOut(false);
-              setAge18Stage('move_out_prompt');
-            }
           }}
           onClose={() => {
             setExamCountry(null);
@@ -4662,7 +4796,7 @@ export default function App() {
             const offer = pendingScoutOffer;
             setPendingScoutOffer(null);
             applyFreshLifeAction((curLife) => acceptScoutOffer(curLife, offer, false), {
-              showPopup: false,
+              showPopup: true,
               defaultIcon: 'scoutDraft',
             });
           }}
@@ -4696,6 +4830,7 @@ export default function App() {
           questions={activeStudyQuiz.questions}
           intensity={activeStudyQuiz.intensity}
           lang={lang}
+          smarts={life.stats.smarts}
           onResolve={(lastSelectedIndex, batchScore) => {
             const quiz = activeStudyQuiz;
             setActiveStudyQuiz(null);

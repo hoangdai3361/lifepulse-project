@@ -30,6 +30,10 @@ import {
   getAvatarTierLabel,
   resolveAvatarLooksTier,
 } from '../utils/avatarProfile';
+import {
+  loadAdminCreatorUnlocked,
+  persistAdminCreatorUnlocked,
+} from '../utils/format';
 import { ActionLogo } from './ActionIcons';
 import {
   EYE_COLOR_LIST,
@@ -50,6 +54,8 @@ interface CharacterCreatorModalProps {
   targetSlotNumber?: number;
   onOpenSaveSlots?: () => void;
   onOpenRibbonGallery?: () => void;
+  initialAdminUnlocked?: boolean;
+  onUnlockAdmin?: () => void;
 }
 
 const LIFE_CLASSES: LifeClass[] = ['poor', 'average', 'middle', 'wealthy', 'elite'];
@@ -84,9 +90,13 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
   targetSlotNumber,
   onOpenSaveSlots,
   onOpenRibbonGallery,
+  initialAdminUnlocked = false,
+  onUnlockAdmin,
 }) => {
   const [config, setConfig] = useState<NewLifeConfig>(() => buildRandomNewLifeConfig());
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(
+    () => Boolean(initialAdminUnlocked) || loadAdminCreatorUnlocked()
+  );
   const [showAdminPrompt, setShowAdminPrompt] = useState(false);
   const [adminCodeInput, setAdminCodeInput] = useState('');
   const [adminCodeError, setAdminCodeError] = useState(false);
@@ -174,6 +184,8 @@ export const CharacterCreatorModal: React.FC<CharacterCreatorModalProps> = ({
   const handleAdminUnlockSubmit = () => {
     if (isValidAdminCreatorCode(adminCodeInput)) {
       setIsAdminUnlocked(true);
+      persistAdminCreatorUnlocked(true);
+      onUnlockAdmin?.();
       setShowAdminPrompt(false);
       setAdminCodeError(false);
       setAdminCodeInput('');

@@ -79,9 +79,12 @@ export interface ActionResultPopup {
   id: string;
   icon: ActionIconName;
   title: LocalizedText;
+  subtitle?: LocalizedText;
   narrative: LocalizedText;
   tone: LogEntry['tone'];
   deltas: FloatingStatPill[];
+  missedGoodChance?: boolean;
+  hideActionOutcomeLabel?: boolean;
 }
 
 export type ActionIconName =
@@ -421,7 +424,13 @@ export type ActionIconName =
   | 'appearanceCyberbully'
   | 'appearanceLoveLetter'
   | 'appearanceAdmiration'
-  | 'appearanceWorkplaceRomance';
+  | 'appearanceWorkplaceRomance'
+  | 'missedChance'
+  | 'academicProdigy'
+  | 'tutoringHustle'
+  | 'scamTrap'
+  | 'everydayBlunder'
+  | 'headhunterPoach';
 
 export type FamilyDynamicType =
   | 'loving'
@@ -649,6 +658,8 @@ export interface EducationState {
   sciencePrizeWon?: boolean;
   alumniContacts?: AlumniContact[];
   alumniReferralActive?: boolean;
+  hasFullRideScholarship?: boolean;
+  skippedGradesCount?: number;
 }
 
 export interface CareerState {
@@ -1309,6 +1320,7 @@ export interface GameEvent {
   requiresJob?: boolean;
   requiresCeo?: boolean;
   requiresPartner?: boolean;
+  requiresLivingParent?: boolean;
   requiresInSchool?: boolean;
   requiresRentedProperty?: boolean;
   requiresMutant?: boolean;
@@ -1418,6 +1430,16 @@ export interface MultiStageEventOutcome {
   unlockAlumniReferral?: boolean;
   sellHauntedDiscountPct?: number;
   feedbackCue?: EventOutcomeFeedbackKind;
+  outcomeSfx?: EventOutcomeFeedbackKind;
+  skipGrade?: boolean;
+  salaryRaisePct?: number;
+  cashDelta?: number;
+  healthDelta?: number;
+  happinessDelta?: number;
+  smartsDelta?: number;
+  looksDelta?: number;
+  karmaDelta?: number;
+  stressDelta?: number;
   tone?: 'neutral' | 'positive' | 'negative' | 'milestone' | 'crime';
 }
 
@@ -1452,6 +1474,7 @@ export type MultiStageEventCategory =
   | 'school_life'
   | 'family_life'
   | 'appearance'
+  | 'intelligence'
   | 'legacy_upgraded';
 
 export type Age18ModalStage =
@@ -1472,6 +1495,8 @@ export interface MultiStageEventSpec {
   maxAge: number;
   minLooks?: number;
   maxLooks?: number;
+  minSmarts?: number;
+  maxSmarts?: number;
   totalStages: number;
   entryNodeId: string;
   isFollowUpArc?: boolean;
@@ -1962,6 +1987,11 @@ export interface LifeState {
   lastAppearanceEventAge?: number;
   lastAppearanceAmbientAge?: number;
   appearanceRecentIds?: Record<string, number>;
+  lastIntelligenceEventAge?: number;
+  lastIntelligenceAmbientAge?: number;
+  intelligenceRecentIds?: Record<string, number>;
+  hasFullRideScholarship?: boolean;
+  skippedGradesCount?: number;
   // Corporate Credibility & Bankruptcy Carryover
   personalCredibility?: number; // 0 - 100
   bankruptcyDebtUsd?: number; // Remaining post-bankruptcy personal liability (USD)
@@ -1989,6 +2019,7 @@ export interface AppSaveData {
   currency: Currency;
   muted: boolean;
   uiTheme?: UiThemeId;
+  adminCreatorUnlocked?: boolean;
   activeSlotIndex: SaveSlotIndex;
   slots: [LifeState | null, LifeState | null, LifeState | null];
   activeLife: LifeState | null;

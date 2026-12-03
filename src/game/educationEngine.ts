@@ -73,11 +73,73 @@ export function clampGpa4(val: number): number {
 }
 
 /**
+ * Pure helper for Passive Annual GPA Gain when Smarts > 70 (4.0 GPA scale).
+ * - smarts <= 70: 0
+ * - smarts = 71: +0.20 GPA/yr
+ * - smarts = 100: +0.60 GPA/yr
+ */
+export function getPassiveSmartGpaGain(smarts: number): number {
+  if (!Number.isFinite(smarts) || smarts <= 70) return 0;
+  const clamped = Math.min(100, smarts);
+  return Number((0.20 + ((clamped - 71) / 29) * 0.40).toFixed(2));
+}
+
+/**
+ * Study efficiency multiplier based on Smarts tier:
+ * - < 10: 0.35x
+ * - 10..29: 0.60x
+ * - 30..70: 1.00x
+ * - 71..89: 1.30x
+ * - >= 90: 1.60x
+ */
+export function getStudySmartsMultiplier(smarts: number): number {
+  if (!Number.isFinite(smarts)) return 1.0;
+  if (smarts < 10) return 0.35;
+  if (smarts < 30) return 0.6;
+  if (smarts >= 90) return 1.6;
+  if (smarts > 70) return 1.3;
+  return 1.0;
+}
+
+/**
+ * Genius Edge (Smarts >= 90): deterministically eliminates 1 wrong answer option per question
+ * inside StudyQuizModal and EntranceExamModal.
+ */
+export function getGeniusEliminatedOptionIndex(
+  questionId: string,
+  optionsCount: number,
+  correctIndex: number,
+  smarts: number
+): number | null {
+  if (!Number.isFinite(smarts) || smarts < 90 || optionsCount <= 2) return null;
+  const wrongIndices: number[] = [];
+  for (let i = 0; i < optionsCount; i++) {
+    if (i !== correctIndex) wrongIndices.push(i);
+  }
+  if (wrongIndices.length === 0) return null;
+  let hash = 0;
+  for (let i = 0; i < questionId.length; i++) {
+    hash = (hash * 31 + questionId.charCodeAt(i)) >>> 0;
+  }
+  return wrongIndices[hash % wrongIndices.length];
+}
+
+export const ELITE_ANALYTICAL_MAJORS: ReadonlySet<MajorId> = new Set<MajorId>([
+  'medicine',
+  'law',
+  'engineering',
+  'cs',
+  'science',
+]);
+
+/**
  * Computes Merit Scholarship % (0 - 100%) from:
  * - Middle & High School GPA (60% weight)
  * - Off-School / Extracurricular Activity Score (40% weight)
  * - Olympiad Scholarship Bonus (+10% to +35%)
  * - Top-Tier Language Certificate Bonus (+10%)
+ * - High-Smarts Full-Ride Merit Scholarship (Smarts >= 85 & GPA >= 3.5 -> 100%)
+ * - Low-Smarts Bottleneck (Smarts < 30 -> 0%)
  */
 export function calculateMeritScholarshipPct(
   ed: Pick<
@@ -87,10 +149,21 @@ export function calculateMeritScholarshipPct(
     | 'extracurricularScore'
     | 'olympiadScholarshipBonusPct'
     | 'languageCerts'
-  >
+    | 'hasFullRideScholarship'
+  >,
+  smarts?: number
 ): number {
+  if (ed.hasFullRideScholarship) {
+    return 100;
+  }
+  if (typeof smarts === 'number' && smarts < 30) {
+    return 0;
+  }
   if (typeof ed.highSchoolGpa !== 'number') {
     return 0;
+  }
+  if (typeof smarts === 'number' && smarts >= 85 && ed.highSchoolGpa >= 3.5) {
+    return 100;
   }
   const mid = typeof ed.middleSchoolGpa === 'number' ? ed.middleSchoolGpa : ed.highSchoolGpa;
   const avgSchoolGpa = (mid + ed.highSchoolGpa) / 2;
@@ -415,9 +488,31 @@ export function checkUniversityAdmission(
   uni: UniversitySpec,
   exam: EntranceExamRecord | undefined,
   rawHighSchoolGpa: number | null | undefined,
-  options?: { directAdmissionUnlocked?: boolean; homeCountryCode?: string }
+  options?: {
+    directAdmissionUnlocked?: boolean;
+    homeCountryCode?: string;
+    smarts?: number;
+    majorId?: MajorId;
+  }
 ): { eligible: boolean; reason: LocalizedText | null } {
   const highSchoolGpa = typeof rawHighSchoolGpa === 'number' ? rawHighSchoolGpa : 0;
+
+  // Low-Smarts bottleneck on Elite Analytical Majors (Medicine, Law, Engineering, CS, Science)
+  if (
+    typeof options?.smarts === 'number' &&
+    options.smarts < 30 &&
+    options.majorId &&
+    ELITE_ANALYTICAL_MAJORS.has(options.majorId)
+  ) {
+    return {
+      eligible: false,
+      reason: {
+        en: 'Requires Smarts 30+ for rigorous analytical majors (Medicine, Law, Engineering, CS, Science).',
+        vi: 'Yêu cầu Trí tuệ 30+ đối với các khối ngành phân tích chuyên sâu (Y khoa, Luật, Kỹ thuật, CNTT, Khoa học).',
+      },
+    };
+  }
+
   // National / International Olympiad Medalists qualify for Direct Domestic Admission
   if (
     options?.directAdmissionUnlocked &&
@@ -654,6 +749,7 @@ export function resolveStudyQuizOutcome(
   const partialPass = totalCount > 1 && correctCount > 0 && correctCount < totalCount;
   const correct = fullPass || partialPass;
 
+  const studyMult = getStudySmartsMultiplier(life.stats.smarts);
   const smartsGain = fullPass
     ? intensity === 'hard'
       ? 6
@@ -664,20 +760,28 @@ export function resolveStudyQuizOutcome(
   const happyDelta = fullPass ? (intensity === 'hard' ? 1 : 2) : partialPass ? 0 : -2;
   const healthDelta = intensity === 'hard' ? -2 : 0;
   const stressDelta = intensity === 'hard' ? 8 : 4;
-  const gpa100Delta = fullPass
+  const rawGpa100Delta = fullPass
     ? intensity === 'hard'
       ? 9
       : 6
     : partialPass
     ? 4
     : -2;
-  const gpa4Delta = fullPass
+  const rawGpa4Delta = fullPass
     ? intensity === 'hard'
       ? 0.28
       : 0.18
     : partialPass
     ? 0.12
     : -0.06;
+  const gpa100Delta =
+    rawGpa100Delta > 0
+      ? Math.max(1, Math.round(rawGpa100Delta * studyMult))
+      : rawGpa100Delta;
+  const gpa4Delta =
+    rawGpa4Delta > 0
+      ? Number((rawGpa4Delta * studyMult).toFixed(2))
+      : rawGpa4Delta;
 
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'smarts', delta: smartsGain },
@@ -708,6 +812,10 @@ export function resolveStudyQuizOutcome(
       highSchoolGpa: clampGpa4((ed.highSchoolGpa ?? 2.8) + gpa4Delta),
     };
   }
+  nextEd.meritScholarshipPct = calculateMeritScholarshipPct(
+    nextEd,
+    clampStat(life.stats.smarts + smartsGain)
+  );
 
   const msg: LocalizedText = fullPass
     ? {
@@ -764,6 +872,124 @@ export function resolveStudyQuizOutcome(
     message: msg,
     tone: correct ? 'positive' : 'negative',
     icon: 'studyQuiz',
+  };
+}
+
+/**
+ * 1-Time Grade Skip opportunity for Genius students (Smarts >= 90) during K-12 schooling.
+ */
+export function skipSchoolGrade(life: LifeState): {
+  life: LifeState;
+  skipped: boolean;
+  deltas: FloatingStatPill[];
+  message: LocalizedText;
+  tone: 'positive' | 'negative';
+  icon: ActionIconName;
+} {
+  const ed = life.education;
+  const inK12 = ed.stage === 'elementary' || ed.stage === 'high_school';
+  const alreadySkipped = (life.skippedGradesCount ?? ed.skippedGradesCount ?? 0) >= 1;
+
+  if (!inK12) {
+    return {
+      life,
+      skipped: false,
+      deltas: [],
+      message: {
+        en: 'Grade skipping is only available during Primary, Middle, or High School.',
+        vi: 'Nhảy lớp chỉ áp dụng khi đang theo học bậc Tiểu học, THCS hoặc THPT.',
+      },
+      tone: 'negative',
+      icon: 'academicProdigy',
+    };
+  }
+  if (alreadySkipped) {
+    return {
+      life,
+      skipped: false,
+      deltas: [],
+      message: {
+        en: 'You have already skipped a grade once during your K-12 years.',
+        vi: 'Bạn đã từng nhảy vượt 1 lớp trong quá trình học phổ thông rồi.',
+      },
+      tone: 'negative',
+      icon: 'academicProdigy',
+    };
+  }
+  if (life.stats.smarts < 90) {
+    return {
+      life,
+      skipped: false,
+      deltas: [],
+      message: {
+        en: 'Principal approval to skip a grade requires Genius-level Smarts (90+).',
+        vi: 'Ban giám hiệu yêu cầu Trí tuệ thiên tài (90+) để phê duyệt học vượt lớp.',
+      },
+      tone: 'negative',
+      icon: 'academicProdigy',
+    };
+  }
+
+  let nextEd: EducationState = {
+    ...ed,
+    skippedGradesCount: 1,
+    gpa: clampStat(ed.gpa + 10),
+    academicPrestige: clampStat((ed.academicPrestige ?? 0) + 15),
+    extracurricularScore: clampStat((ed.extracurricularScore ?? 0) + 12),
+  };
+
+  if (ed.stage === 'elementary') {
+    nextEd.primaryGpa = clampGpa4((ed.primaryGpa ?? 3.4) + 0.25);
+    nextEd.primaryHonorRoll = true;
+    if (life.age >= 9) {
+      nextEd.stage = 'high_school';
+      nextEd.middleSchoolGpa = Math.max(3.5, nextEd.primaryGpa);
+    }
+  } else if (life.age <= 14) {
+    nextEd.middleSchoolGpa = clampGpa4((ed.middleSchoolGpa ?? 3.4) + 0.25);
+  } else {
+    nextEd.highSchoolGpa = clampGpa4((ed.highSchoolGpa ?? 3.4) + 0.25);
+  }
+  nextEd.meritScholarshipPct = calculateMeritScholarshipPct(nextEd, life.stats.smarts);
+
+  const deltas: FloatingStatPill[] = [
+    { id: makeId('d'), stat: 'smarts', delta: 4 },
+    { id: makeId('d'), stat: 'happiness', delta: 8 },
+  ];
+
+  const msg: LocalizedText = {
+    en: 'Accelerated Grade Skip approved! You advanced ahead of your cohort (+0.25 GPA, +15 Academic Prestige).',
+    vi: 'Phê duyệt Học vượt lớp! Bạn nhảy thẳng lên lớp trên trước bạn đồng trang lứa (+0.25 GPA, +15 Uy tín học thuật).',
+  };
+
+  const nextLife: LifeState = {
+    ...life,
+    skippedGradesCount: 1,
+    stats: {
+      ...life.stats,
+      smarts: clampStat(life.stats.smarts + 4),
+      happiness: clampStat(life.stats.happiness + 8),
+    },
+    education: nextEd,
+    logs: [
+      ...life.logs,
+      {
+        id: makeId('log'),
+        age: life.age,
+        text: msg,
+        tone: 'milestone',
+        icon: 'academicProdigy',
+      },
+    ],
+  };
+
+  return {
+    life: nextLife,
+    skipped: true,
+    deltas,
+    message: msg,
+    tone: 'positive',
+    icon: 'academicProdigy',
   };
 }
 

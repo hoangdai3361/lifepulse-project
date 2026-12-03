@@ -17,6 +17,29 @@ import { normalizeUiTheme } from './uiThemes';
 
 export const VND_RATE = 25000;
 export const SAVE_STORAGE_KEY = 'lifepulse_save_v1';
+export const ADMIN_CREATOR_UNLOCKED_STORAGE_KEY = 'lifepulse_admin_creator_unlocked_v1';
+
+export function loadAdminCreatorUnlocked(): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    return window.localStorage.getItem(ADMIN_CREATOR_UNLOCKED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function persistAdminCreatorUnlocked(unlocked = true): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (unlocked) {
+      window.localStorage.setItem(ADMIN_CREATOR_UNLOCKED_STORAGE_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(ADMIN_CREATOR_UNLOCKED_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
 
 const SHORT_UNITS: Array<{
   threshold: number;
@@ -219,6 +242,7 @@ export function getDefaultSaveData(): AppSaveData {
     currency: 'USD',
     muted: false,
     uiTheme: 'bento',
+    adminCreatorUnlocked: loadAdminCreatorUnlocked(),
     activeSlotIndex: 0,
     slots: [null, null, null],
     activeLife: null,
@@ -870,6 +894,35 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
       }
       return clean;
     })(),
+    lastIntelligenceEventAge:
+      typeof life.lastIntelligenceEventAge === 'number' && Number.isFinite(life.lastIntelligenceEventAge)
+        ? Math.floor(life.lastIntelligenceEventAge)
+        : -99,
+    lastIntelligenceAmbientAge:
+      typeof life.lastIntelligenceAmbientAge === 'number' && Number.isFinite(life.lastIntelligenceAmbientAge)
+        ? Math.floor(life.lastIntelligenceAmbientAge)
+        : -99,
+    intelligenceRecentIds: (() => {
+      const clean: Record<string, number> = {};
+      if (life.intelligenceRecentIds && typeof life.intelligenceRecentIds === 'object') {
+        for (const [k, v] of Object.entries(life.intelligenceRecentIds)) {
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            clean[k] = Math.floor(v);
+          }
+        }
+      }
+      return clean;
+    })(),
+    hasFullRideScholarship: Boolean(
+      life.hasFullRideScholarship || life.education?.hasFullRideScholarship
+    ),
+    skippedGradesCount:
+      typeof life.skippedGradesCount === 'number' && Number.isFinite(life.skippedGradesCount)
+        ? Math.max(0, Math.floor(life.skippedGradesCount))
+        : typeof life.education?.skippedGradesCount === 'number' &&
+          Number.isFinite(life.education.skippedGradesCount)
+        ? Math.max(0, Math.floor(life.education.skippedGradesCount))
+        : 0,
     personalCredibility:
       typeof life.personalCredibility === 'number' && Number.isFinite(life.personalCredibility)
         ? clampStat(life.personalCredibility)
@@ -974,8 +1027,20 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
       meritScholarshipPct:
         life.age < 15
           ? null
+          : Boolean(life.hasFullRideScholarship || life.education?.hasFullRideScholarship)
+          ? 100
           : life.education && typeof life.education.meritScholarshipPct === 'number'
           ? clampStat(life.education.meritScholarshipPct)
+          : 0,
+      hasFullRideScholarship: Boolean(
+        life.hasFullRideScholarship || life.education?.hasFullRideScholarship
+      ),
+      skippedGradesCount:
+        typeof life.skippedGradesCount === 'number' && Number.isFinite(life.skippedGradesCount)
+          ? Math.max(0, Math.floor(life.skippedGradesCount))
+          : typeof life.education?.skippedGradesCount === 'number' &&
+            Number.isFinite(life.education.skippedGradesCount)
+          ? Math.max(0, Math.floor(life.education.skippedGradesCount))
           : 0,
       postGradVisaPending: Boolean(life.education?.postGradVisaPending),
       entranceExamsByCountry:
@@ -1471,6 +1536,11 @@ export function normalizeSaveData(parsed: unknown): AppSaveData {
   const currency: Currency = obj.currency === 'VND' ? 'VND' : 'USD';
   const muted = Boolean(obj.muted);
   const uiTheme = normalizeUiTheme(obj.uiTheme);
+  const adminCreatorUnlocked =
+    Boolean(obj.adminCreatorUnlocked) || loadAdminCreatorUnlocked();
+  if (adminCreatorUnlocked) {
+    persistAdminCreatorUnlocked(true);
+  }
   const graveyard: TombstoneRecord[] = Array.isArray(obj.graveyard)
     ? obj.graveyard.filter(
         (g) =>
@@ -1530,6 +1600,7 @@ export function normalizeSaveData(parsed: unknown): AppSaveData {
     currency,
     muted,
     uiTheme,
+    adminCreatorUnlocked,
     activeSlotIndex,
     slots,
     activeLife,
@@ -1603,9 +1674,13 @@ export function persistSaveData(data: AppSaveData): void {
       data.slots[2],
     ];
     syncedSlots[data.activeSlotIndex] = data.activeLife;
+    if (data.adminCreatorUnlocked) {
+      persistAdminCreatorUnlocked(true);
+    }
     const payload: AppSaveData = {
       ...data,
       version: 2,
+      adminCreatorUnlocked: Boolean(data.adminCreatorUnlocked) || loadAdminCreatorUnlocked(),
       slots: syncedSlots,
     };
     window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));

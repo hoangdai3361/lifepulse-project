@@ -8,11 +8,14 @@ import {
 import { l, t } from '../data/i18n';
 import {
   applyBulletDamageToEnemy,
+  applyBulletHellPassiveRegen,
   awardClassBulletHellKillXp,
   BULLET_HELL_XP_PER_LEVEL,
   computeBulletHellAutoResolveChance,
   computeBulletHellPlayerScaling,
+  computeBulletHellWaveClearHeal,
   computeDestroyHumanityScaling,
+  computeSoulReaperLifestealHeal,
   getBulletHellEncounterConfig,
   getBulletHellTierSpec,
   getPlasmaBeamCycle,
@@ -955,9 +958,23 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
 
     const damageEnemy = (e: EnemyUnit, rawDmg: number, applyBurn = false) => {
       if (e.hp <= 0 || e.mindControlled) return;
+      const prevHp = e.hp;
       const res = applyBulletDamageToEnemy(e.hp, rawDmg);
       e.hp = res.nextHp;
       e.hitFlash = 0.11;
+      const actualDamageDealt = Math.max(0, prevHp - e.hp);
+      if (curArch === 'soul_reaper' && actualDamageDealt > 0 && state.hp > 0) {
+        const lifestealHeal = computeSoulReaperLifestealHeal(
+          curArch,
+          actualDamageDealt,
+          state.ranks,
+          cfg.isGodBattle
+        );
+        if (lifestealHeal > 0) {
+          state.hp = Math.min(state.maxHp, state.hp + lifestealHeal);
+          state.healFlash = Math.max(state.healFlash, 0.22);
+        }
+      }
       if (applyBurn) {
         const burnRank = state.ranks.plasma_scorching_corona ?? 0;
         e.burnTimer = Math.max(e.burnTimer, 2.8 + burnRank * 0.8);
@@ -1775,6 +1792,11 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
         state.healFlash = Math.max(0, state.healFlash - dt);
         state.laserSfxCd = Math.max(0, state.laserSfxCd - dt);
 
+        // Passive +2 HP/sec regeneration for every class
+        if (state.hp > 0 && state.hp < state.maxHp) {
+          state.hp = applyBulletHellPassiveRegen(state.hp, state.maxHp, dt);
+        }
+
         // Psionic Kinetic Barrier recharge
         const maxShield = state.ranks.psionic_kinetic_barrier ?? 0;
         if (maxShield > 0 && state.shieldCharges < maxShield) {
@@ -2124,10 +2146,25 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
           syncHud();
         }
 
-        // Check Wave Clear -> Next Wave / Phase or Victory
+        // Check Wave Clear -> Next Wave / Phase or Victory (Heals 20% Max HP on wave clear for every class)
         const hostilesLeft = state.enemies.filter((e) => !e.shootableMissile && !e.mindControlled);
         if (state.status === 'playing' && hostilesLeft.length === 0) {
           if (state.wave < state.totalWaves) {
+            if (state.waveClearDelay === 0) {
+              const waveHeal = computeBulletHellWaveClearHeal(state.hp, state.maxHp);
+              state.hp = waveHeal.nextHp;
+              if (waveHeal.healedAmount > 0) {
+                state.healFlash = 0.45;
+                spawnSparks(state.px, state.py, '#34D399', 8, 95);
+                addCallout(
+                  state.px,
+                  state.py - 22,
+                  `+${waveHeal.healedAmount} HP (20%)`,
+                  '#34D399'
+                );
+              }
+              syncHud();
+            }
             state.waveClearDelay += dt;
             if (state.waveClearDelay >= 0.75) {
               state.waveClearDelay = 0;
@@ -2138,6 +2175,8 @@ export const MutantBulletHellModal: React.FC<MutantBulletHellModalProps> = ({
               syncHud();
             }
           } else {
+            const waveHeal = computeBulletHellWaveClearHeal(state.hp, state.maxHp);
+            state.hp = waveHeal.nextHp;
             state.status = 'victory';
             state.eBullets = [];
             state.artillery = [];

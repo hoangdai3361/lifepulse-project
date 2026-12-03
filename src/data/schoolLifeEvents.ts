@@ -21,6 +21,7 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
     totalStages: 2,
     entryNodeId: 'stage1',
     requiredSchoolBand: 'primary',
+    requiresLivingParent: true,
     nodes: {
       stage1: {
         id: 'stage1',
@@ -236,6 +237,7 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
     totalStages: 2,
     entryNodeId: 'stage1',
     requiredSchoolBand: 'primary',
+    requiresLivingParent: true,
     nodes: {
       stage1: {
         id: 'stage1',
@@ -824,6 +826,7 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
     totalStages: 2,
     entryNodeId: 'stage1',
     requiredSchoolBand: 'secondary',
+    requiresLivingParent: true,
     nodes: {
       stage1: {
         id: 'stage1',
@@ -974,6 +977,7 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
     totalStages: 2,
     entryNodeId: 'stage1',
     requiredSchoolBand: 'secondary',
+    requiresLivingParent: true,
     nodes: {
       stage1: {
         id: 'stage1',
@@ -1151,6 +1155,7 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
     totalStages: 3,
     entryNodeId: 'stage1',
     requiredSchoolBand: 'high_school',
+    requiresLivingParent: true,
     nodes: {
       stage1: {
         id: 'stage1',

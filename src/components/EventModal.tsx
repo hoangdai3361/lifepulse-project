@@ -16,11 +16,12 @@ import type {
   Language,
   LifeState,
 } from '../types';
+import { formatLocalizedEventText } from '../utils/format';
 import {
-  formatEventCurrency,
-  formatLocalizedEventText,
-} from '../utils/format';
-import { playEncounterAlertSfx } from '../utils/sound';
+  getAppearanceSfxKind,
+  playAppearanceSfx,
+  playEncounterAlertSfx,
+} from '../utils/sound';
 import { ActionLogo } from './ActionIcons';
 
 interface EventModalProps {
@@ -75,20 +76,31 @@ function getToneBadgeLabel(tone: EventVisualTone, lang: Language): string {
 function getChoiceButtonClasses(tone: EventVisualTone, isDark: boolean): string {
   if (isDark) {
     if (tone === 'danger') {
-      return 'border-2 border-slate-600 bg-slate-800 text-white shadow-sm hover:border-red-400 hover:bg-red-950/60';
+      return 'border-2 border-red-500 bg-gradient-to-b from-red-900/75 to-red-950/90 text-red-50 shadow-[inset_0_1px_0_rgba(254,202,202,0.16),0_2px_8px_rgba(220,38,38,0.22)] hover:border-red-400 hover:from-red-800/80 hover:to-red-900/90';
     }
     if (tone === 'good') {
-      return 'border-2 border-slate-600 bg-slate-800 text-white shadow-sm hover:border-emerald-400 hover:bg-emerald-950/60';
+      return 'border-2 border-emerald-400 bg-gradient-to-b from-emerald-900/75 to-emerald-950/90 text-emerald-50 shadow-[inset_0_1px_0_rgba(167,243,208,0.16),0_2px_8px_rgba(16,185,129,0.22)] hover:border-emerald-300 hover:from-emerald-800/80 hover:to-emerald-900/90';
     }
-    return 'border-2 border-slate-600 bg-slate-800 text-white shadow-sm hover:border-blue-400 hover:bg-blue-950/60';
+    return 'border-2 border-blue-400 bg-gradient-to-b from-blue-900/75 to-blue-950/90 text-blue-50 shadow-[inset_0_1px_0_rgba(191,219,254,0.16),0_2px_8px_rgba(59,130,246,0.22)] hover:border-blue-300 hover:from-blue-800/80 hover:to-blue-900/90';
   }
   if (tone === 'danger') {
-    return 'border-2 border-slate-300 bg-slate-50 text-slate-950 shadow-xs hover:border-red-500 hover:bg-red-50/80 hover:shadow-sm';
+    return 'border-2 border-red-500 bg-gradient-to-b from-red-100 to-red-200/90 text-red-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_2px_6px_rgba(239,68,68,0.15)] hover:border-red-600 hover:from-red-200 hover:to-red-300/85 hover:shadow-md';
   }
   if (tone === 'good') {
-    return 'border-2 border-slate-300 bg-slate-50 text-slate-950 shadow-xs hover:border-emerald-600 hover:bg-emerald-50/80 hover:shadow-sm';
+    return 'border-2 border-emerald-500 bg-gradient-to-b from-emerald-100 to-emerald-200/90 text-emerald-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_2px_6px_rgba(16,185,129,0.15)] hover:border-emerald-600 hover:from-emerald-200 hover:to-emerald-300/85 hover:shadow-md';
   }
-  return 'border-2 border-slate-300 bg-slate-50 text-slate-950 shadow-xs hover:border-blue-600 hover:bg-blue-50/80 hover:shadow-sm';
+  return 'border-2 border-blue-500 bg-gradient-to-b from-blue-100 to-blue-200/90 text-blue-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_2px_6px_rgba(59,130,246,0.15)] hover:border-blue-600 hover:from-blue-200 hover:to-blue-300/85 hover:shadow-md';
+}
+
+function getChoiceArrowClass(tone: EventVisualTone, isDark: boolean): string {
+  if (isDark) {
+    if (tone === 'danger') return 'text-red-200';
+    if (tone === 'good') return 'text-emerald-200';
+    return 'text-blue-200';
+  }
+  if (tone === 'danger') return 'text-red-700';
+  if (tone === 'good') return 'text-emerald-700';
+  return 'text-blue-700';
 }
 
 function getDangerPresentation(cue: DangerCueType, lang: Language) {
@@ -206,11 +218,30 @@ export const EventModal: React.FC<EventModalProps> = ({
     ? `ev:${event.id}:${age}`
     : null;
 
+  const activeAppearanceSfx = activeDangerCue
+    ? null
+    : getAppearanceSfxKind({
+        icon: multiStageEvent ? multiStageEvent.icon : event?.icon,
+        category: multiStageEvent ? multiStageEvent.category : event?.category,
+        eventTone: multiStageEvent
+          ? multiStageEvent.eventTone ?? msSpec?.eventTone
+          : event?.eventTone,
+        id: multiStageEvent ? multiStageEvent.specId : event?.id,
+      });
+
   const [isDangerLocked, setIsDangerLocked] = useState<boolean>(() => Boolean(activeDangerCue));
 
   useEffect(() => {
-    if (!encounterInstanceKey || !activeDangerCue) {
+    if (!encounterInstanceKey) {
       setIsDangerLocked(false);
+      return;
+    }
+
+    if (!activeDangerCue) {
+      setIsDangerLocked(false);
+      if (activeAppearanceSfx) {
+        playAppearanceSfx(activeAppearanceSfx);
+      }
       return;
     }
 
@@ -226,8 +257,8 @@ export const EventModal: React.FC<EventModalProps> = ({
     return () => {
       window.clearTimeout(unlockTimer);
     };
-    // Intentionally keyed ONLY to encounterInstanceKey & activeDangerCue so lang/currency toggles never replay SFX or re-lock
-  }, [encounterInstanceKey, activeDangerCue]);
+    // Intentionally keyed ONLY to encounterInstanceKey, activeDangerCue & activeAppearanceSfx so lang/currency toggles never replay SFX or re-lock
+  }, [encounterInstanceKey, activeDangerCue, activeAppearanceSfx]);
 
   const handleChoiceClick = (choiceId: string) => {
     if (isDangerLocked) return;
@@ -260,7 +291,7 @@ export const EventModal: React.FC<EventModalProps> = ({
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs animate-modal-backdrop"
         role="dialog"
         aria-modal="true"
         aria-label={formatLocalizedEventText(multiStageEvent.title, lang, currency)}
@@ -271,7 +302,7 @@ export const EventModal: React.FC<EventModalProps> = ({
       >
         <div
           className={`w-full max-w-[440px] max-h-[88dvh] overflow-y-auto rounded-3xl p-5 shadow-2xl ${
-            isShaking ? 'animate-hurt-shake' : 'animate-[floatUpFade_0.2s_ease-out_reverse]'
+            isShaking ? 'animate-hurt-shake' : 'animate-modal-pop'
           } ${
             isDarkEvent
               ? 'bg-slate-900 text-slate-100'
@@ -397,31 +428,14 @@ export const EventModal: React.FC<EventModalProps> = ({
                     isDarkEvent
                   )}`}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="leading-snug">
-                      {formatLocalizedEventText(labelText, lang, currency)}
-                    </div>
-                    {costUsd > 0 && (
-                      <div className="flex items-center flex-wrap gap-1.5">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono-nums ${
-                            cannotAfford
-                              ? 'bg-rose-500/20 text-rose-500'
-                              : isDarkEvent
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-amber-100 text-amber-900'
-                          }`}
-                        >
-                          {formatEventCurrency(costUsd, lang, currency)}
-                          {cannotAfford ? ` · ${t('qualInsufficientFunds', lang)}` : ''}
-                        </span>
-                      </div>
-                    )}
+                  <div className="min-w-0 flex-1 leading-snug">
+                    {formatLocalizedEventText(labelText, lang, currency)}
                   </div>
                   <span
-                    className={`text-sm font-black shrink-0 ${
-                      isDarkEvent ? 'text-slate-300' : 'text-slate-500'
-                    }`}
+                    className={`text-sm font-black shrink-0 ${getChoiceArrowClass(
+                      eventTone,
+                      isDarkEvent
+                    )}`}
                   >
                     →
                   </span>
@@ -452,7 +466,7 @@ export const EventModal: React.FC<EventModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs animate-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={formatLocalizedEventText(classicTitle, lang, currency)}
@@ -463,7 +477,7 @@ export const EventModal: React.FC<EventModalProps> = ({
     >
       <div
         className={`w-full max-w-[420px] rounded-3xl p-5 shadow-2xl ${
-          isShaking ? 'animate-hurt-shake' : 'animate-[floatUpFade_0.2s_ease-out_reverse]'
+          isShaking ? 'animate-hurt-shake' : 'animate-modal-pop'
         } ${
           isDarkClassic ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'
         } ${getToneBorderClasses(classicTone, isDarkClassic)}`}
@@ -550,9 +564,10 @@ export const EventModal: React.FC<EventModalProps> = ({
               >
                 <span>{formatLocalizedEventText(classicChoiceLabel, lang, currency)}</span>
                 <span
-                  className={`text-sm font-black shrink-0 ${
-                    isDarkClassic ? 'text-slate-300' : 'text-slate-500'
-                  }`}
+                  className={`text-sm font-black shrink-0 ${getChoiceArrowClass(
+                    classicTone,
+                    isDarkClassic
+                  )}`}
                 >
                   →
                 </span>

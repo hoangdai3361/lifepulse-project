@@ -613,10 +613,20 @@ export function resolvePrisonEscape(
       ...life,
       prisonYearsLeft: 0,
       isFugitive: true,
+      actedThisYear: { ...life.actedThisYear, mutantBreakout: false },
       prisonState: { ...ps, escapeAttempts: ps.escapeAttempts + 1 },
       stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 18) },
       fame: { ...currentFame, level: clampStat(currentFame.level + 6) },
       stress: clampStat((life.stress ?? 15) + 12),
+      ...(life.mutant
+        ? {
+            mutant: {
+              ...life.mutant,
+              containmentCaptured: false,
+              containmentYears: 0,
+            },
+          }
+        : {}),
     };
     const msg: LocalizedText = {
       en: 'PRISON BREAK SUCCESS! You slipped past every patrol and escaped into the night—you are now a Wanted Fugitive (+6 Street Cred). Emigrate abroad or lay low!',

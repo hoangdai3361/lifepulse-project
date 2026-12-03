@@ -17,6 +17,7 @@ import {
 } from '../data/martialArts';
 import type {
   EnrolledDisciplineState,
+  EventOutcomeFeedbackKind,
   LifeState,
   LocalizedText,
   MartialArtsProfile,
@@ -30,6 +31,9 @@ export interface MartialActionResult {
   message: LocalizedText;
   tone: 'positive' | 'negative' | 'neutral' | 'milestone';
   sound: 'positive' | 'negative' | 'click';
+  outcomeFeedback?: EventOutcomeFeedbackKind;
+  missedGoodChance?: boolean;
+  title?: LocalizedText;
   cashDeltaUsd?: number;
   promotedBeltLabel?: LocalizedText;
   hpGain?: number;
@@ -673,6 +677,9 @@ export function declineTournamentInvitation(life: LifeState): MartialActionResul
     message: msg,
     tone: 'neutral',
     sound: 'click',
+    outcomeFeedback: 'disappointed',
+    missedGoodChance: true,
+    title: declinedName,
   };
 }
 

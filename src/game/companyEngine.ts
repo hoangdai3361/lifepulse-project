@@ -2489,8 +2489,10 @@ export function runCeoStrategyAction(
         sound: 'negative',
       };
     }
+    const rndQualityGain =
+      life.stats.smarts >= 90 ? 6 : life.stats.smarts > 70 ? 5 : 4;
     const nextProducts = (co.products ?? []).map((p) =>
-      p.retired ? p : { ...p, quality: clampStat(p.quality + 4) }
+      p.retired ? p : { ...p, quality: clampStat(p.quality + rndQualityGain) }
     );
     const next: LifeState = {
       ...life,
@@ -2509,8 +2511,8 @@ export function runCeoStrategyAction(
     return {
       life: next,
       message: {
-        en: `Completed R&D Tier ${next.company!.rndLevel}: Product Quality +4% and Credibility +3%.`,
-        vi: `Hoàn tất R&D Cấp ${next.company!.rndLevel}: Chất lượng sản phẩm +4% và Tín nhiệm +3%.`,
+        en: `Completed R&D Tier ${next.company!.rndLevel}: Product Quality +${rndQualityGain}% and Credibility +3%.`,
+        vi: `Hoàn tất R&D Cấp ${next.company!.rndLevel}: Chất lượng sản phẩm +${rndQualityGain}% và Tín nhiệm +3%.`,
       },
       tone: 'positive',
       sound: 'positive',

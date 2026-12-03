@@ -1,5 +1,6 @@
-// Subtle Web Audio API synthesized sound effects (zero external audio files)
-import type { DangerCueType } from '../types';
+// Subtle Web Audio API synthesized sound effects + local audio asset playback
+import type { ActionIconName, DangerCueType, EventVisualTone, Gender } from '../types';
+import { fetchWithRetry } from './network';
 
 export type EncounterAlertDangerType =
   | DangerCueType
@@ -8,39 +9,249 @@ export type EncounterAlertDangerType =
   | 'paranormal'
   | 'robber';
 
+export type AppearanceSfxKind = 'windChimes' | 'sadAppearance';
+
+export const MAGIC_WIND_CHIMES_DURATION_SEC = 0.5;
+
+export const DISAPPOINTED_SFX_URL = '/assets/aistudio/Spongebob_Sad_-_Sound_Effect_HD__6a6f6055.mp4';
+const DISAPPOINTED_SFX_START_OFFSET_SEC = 0.12;
+const DISAPPOINTED_SFX_GAIN = 1.35;
+
+/**
+ * Classifies appearance-related popups & events into distinct SFX cues:
+ * - 'windChimes': Attractiveness compliments, love letters, admiration, or model scout discovery
+ * - 'sadAppearance': Ugliness harassment, harsh appearance remarks, lookism bullying
+ * - null: Non-appearance events or neutral envious whispers
+ */
+export function getAppearanceSfxKind(input: {
+  icon?: ActionIconName | null;
+  category?: string | null;
+  eventTone?: EventVisualTone | null;
+  popupTone?: string | null;
+  id?: string | null;
+}): AppearanceSfxKind | null {
+  const icon = input.icon ?? null;
+  if (icon === 'appearanceBullying' || icon === 'appearanceCyberbully') {
+    return 'sadAppearance';
+  }
+  if (
+    icon === 'appearanceAdmiration' ||
+    icon === 'appearanceLoveLetter' ||
+    icon === 'modelScout' ||
+    input.id === 'model_scout_discovery'
+  ) {
+    return 'windChimes';
+  }
+  if (icon === 'appearanceWorkplaceRomance') {
+    if (input.eventTone === 'good' || input.popupTone === 'positive') {
+      return 'windChimes';
+    }
+    return null;
+  }
+  if (input.category === 'appearance') {
+    if (input.eventTone === 'danger') return 'sadAppearance';
+    if (input.eventTone === 'good') return 'windChimes';
+  }
+  return null;
+}
+
+export interface OuchVoiceProfile {
+  f0Start: number;
+  f0Peak: number;
+  f0End: number;
+  f1Start: number;
+  f1End: number;
+  f2Start: number;
+  f2End: number;
+  f3Start: number;
+  f3End: number;
+  chCenter: number;
+  chAir: number;
+}
+
+export function getOuchVoiceProfile(gender: Gender = 'male'): OuchVoiceProfile {
+  if (gender === 'female') {
+    return {
+      f0Start: 268,
+      f0Peak: 348,
+      f0End: 215,
+      f1Start: 880,
+      f1End: 520,
+      f2Start: 1360,
+      f2End: 990,
+      f3Start: 2880,
+      f3End: 2660,
+      chCenter: 3650,
+      chAir: 5400,
+    };
+  }
+  if (gender === 'nonbinary') {
+    return {
+      f0Start: 202,
+      f0Peak: 256,
+      f0End: 162,
+      f1Start: 810,
+      f1End: 480,
+      f2Start: 1240,
+      f2End: 905,
+      f3Start: 2660,
+      f3End: 2450,
+      chCenter: 3200,
+      chAir: 5000,
+    };
+  }
+  return {
+    f0Start: 145,
+    f0Peak: 184,
+    f0End: 116,
+    f1Start: 740,
+    f1End: 440,
+    f2Start: 1120,
+    f2End: 820,
+    f3Start: 2450,
+    f3End: 2260,
+    chCenter: 2750,
+    chAir: 4600,
+  };
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
   private disappointedAudio: HTMLAudioElement | null = null;
+  private disappointedBlobUrl: string | null = null;
+  private disappointedRawBytes: ArrayBuffer | null = null;
+  private disappointedFetchPromise: Promise<ArrayBuffer | null> | null = null;
+  private disappointedBuffer: AudioBuffer | null = null;
+  private disappointedDecodePromise: Promise<AudioBuffer | null> | null = null;
+  private activeDisappointedSource: AudioBufferSourceNode | null = null;
+  private disappointedPlayToken = 0;
+  private unlockListenersBound = false;
 
   constructor() {
+    this.bindGestureUnlock();
     this.preloadDisappointedAudio();
   }
 
+  private bindGestureUnlock() {
+    if (typeof window === 'undefined' || this.unlockListenersBound) return;
+    this.unlockListenersBound = true;
+    const unlock = () => {
+      if (this.muted) return;
+      const ctx = this.getContext();
+      if (ctx) {
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        void this.ensureDisappointedAudioBuffer(ctx);
+      }
+      if (ctx && ctx.state === 'running') {
+        window.removeEventListener('pointerdown', unlock, true);
+        window.removeEventListener('keydown', unlock, true);
+      }
+    };
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+  }
+
+  private fetchDisappointedBytes(): Promise<ArrayBuffer | null> {
+    if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+      return Promise.resolve(null);
+    }
+    if (this.disappointedRawBytes) {
+      return Promise.resolve(this.disappointedRawBytes);
+    }
+    if (!this.disappointedFetchPromise) {
+      this.disappointedFetchPromise = fetchWithRetry(
+        DISAPPOINTED_SFX_URL,
+        { cache: 'force-cache' },
+        { timeoutMs: 12_000, maxAttempts: 4, baseDelayMs: 250 }
+      )
+        .then(async (res) => {
+          if (!res.ok) return null;
+          const bytes = await res.arrayBuffer();
+          if (bytes.byteLength === 0) return null;
+          this.disappointedRawBytes = bytes;
+          if (typeof URL !== 'undefined' && typeof Blob !== 'undefined' && !this.disappointedBlobUrl) {
+            try {
+              this.disappointedBlobUrl = URL.createObjectURL(
+                new Blob([bytes], { type: 'video/mp4' })
+              );
+            } catch {
+              // ignore blob creation failure
+            }
+          }
+          return bytes;
+        })
+        .catch(() => {
+          this.disappointedFetchPromise = null;
+          return null;
+        });
+    }
+    return this.disappointedFetchPromise;
+  }
+
+  private ensureDisappointedAudioBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+    if (this.disappointedBuffer) {
+      return Promise.resolve(this.disappointedBuffer);
+    }
+    if (!this.disappointedDecodePromise) {
+      this.disappointedDecodePromise = this.fetchDisappointedBytes()
+        .then(async (bytes) => {
+          if (!bytes) return null;
+          try {
+            // Slice creates an independent copy so decodeAudioData never detaches our cached buffer
+            const decoded = await ctx.decodeAudioData(bytes.slice(0));
+            this.disappointedBuffer = decoded;
+            return decoded;
+          } catch {
+            return null;
+          }
+        })
+        .finally(() => {
+          if (!this.disappointedBuffer) {
+            this.disappointedDecodePromise = null;
+          }
+        });
+    }
+    return this.disappointedDecodePromise;
+  }
+
   private preloadDisappointedAudio() {
-    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
-    if (this.disappointedAudio) return;
-    try {
-      const audio = new Audio('/sfx/disappointed.mp4');
-      audio.preload = 'auto';
-      audio.volume = 0.7;
-      this.disappointedAudio = audio;
-    } catch {
-      this.disappointedAudio = null;
+    if (typeof window === 'undefined') return;
+    void this.fetchDisappointedBytes();
+  }
+
+  private stopActiveDisappointed() {
+    if (this.activeDisappointedSource) {
+      try {
+        this.activeDisappointedSource.stop();
+        this.activeDisappointedSource.disconnect();
+      } catch {
+        // ignore already stopped source
+      }
+      this.activeDisappointedSource = null;
+    }
+    if (this.disappointedAudio) {
+      try {
+        this.disappointedAudio.pause();
+      } catch {
+        // ignore
+      }
     }
   }
 
   public setMuted(muted: boolean) {
     this.muted = muted;
+    if (muted) {
+      this.disappointedPlayToken += 1;
+      this.stopActiveDisappointed();
+    }
     if (this.disappointedAudio) {
       this.disappointedAudio.muted = muted;
-      if (muted) {
-        try {
-          this.disappointedAudio.pause();
-        } catch {
-          // ignore
-        }
-      }
+    }
+    if (!muted && this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -601,70 +812,161 @@ class SoundEngine {
   }
 
   /**
-   * Visceral physical injury / damage "OUCH!" stinger (~0.38s).
-   * Punchy body thud + rapid descending vocal-formant sweep + crisp transient crunch.
+   * Gendered vocal "OUCH!" (/aʊtʃ/) injury stinger (~0.38s):
+   * Brief physical impact thud + 3-formant /aʊ/ diphthong ("OW") + crisp palatal /tʃ/ ("CH!") burst,
+   * pitched and formant-shifted distinctly for male, female, and non-binary voices.
    */
-  public playDamageOuchSfx() {
+  public playDamageOuchSfx(gender: Gender = 'male') {
     if (this.muted) return;
     const ctx = this.getContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const voiceProfile = getOuchVoiceProfile(gender);
 
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.95, now);
     master.connect(ctx.destination);
 
-    // 1. Heavy low-end physical impact thud
+    // 1. Short impact thud at t=0 so physical contact feels snappy without masking the voice
     const thud = ctx.createOscillator();
     const thudGain = ctx.createGain();
     thud.type = 'sine';
-    thud.frequency.setValueAtTime(165, now);
-    thud.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-    thudGain.gain.setValueAtTime(0.24, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    thud.frequency.setValueAtTime(145, now);
+    thud.frequency.exponentialRampToValueAtTime(45, now + 0.075);
+    thudGain.gain.setValueAtTime(0.15, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     thud.connect(thudGain);
     thudGain.connect(master);
     thud.start(now);
-    thud.stop(now + 0.17);
+    thud.stop(now + 0.085);
 
-    // 2. Vocal-like descending "oof / ouch" formant sweep
-    const formant = ctx.createBiquadFilter();
-    formant.type = 'bandpass';
-    formant.frequency.setValueAtTime(680, now + 0.02);
-    formant.frequency.exponentialRampToValueAtTime(210, now + 0.28);
-    formant.Q.setValueAtTime(3.2, now + 0.02);
-    formant.connect(master);
+    // 2. Glottal vocal excitation ("OU-" vowel source: sawtooth harmonics + fundamental triangle + subtle breath)
+    const vStart = now + 0.012;
+    const vPeak = now + 0.052;
+    const vEnd = now + 0.195;
 
-    const voice = ctx.createOscillator();
-    const voiceGain = ctx.createGain();
-    voice.type = 'sawtooth';
-    voice.frequency.setValueAtTime(260, now + 0.015);
-    voice.frequency.exponentialRampToValueAtTime(105, now + 0.29);
-    voiceGain.gain.setValueAtTime(0.001, now + 0.015);
-    voiceGain.gain.linearRampToValueAtTime(0.14, now + 0.035);
-    voiceGain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
-    voice.connect(voiceGain);
-    voiceGain.connect(formant);
-    voice.start(now + 0.015);
-    voice.stop(now + 0.33);
+    const glottalBus = ctx.createGain();
+    glottalBus.gain.setValueAtTime(1.0, vStart);
 
-    // 3. Sharp crunch impact transient
-    const noiseBuf = this.createNoiseBuffer(ctx, 0.085);
-    if (noiseBuf) {
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuf;
+    const sourceLowpass = ctx.createBiquadFilter();
+    sourceLowpass.type = 'lowpass';
+    sourceLowpass.frequency.setValueAtTime(gender === 'female' ? 4400 : 3600, vStart);
+    glottalBus.connect(sourceLowpass);
+
+    const glottalSaw = ctx.createOscillator();
+    const sawGain = ctx.createGain();
+    glottalSaw.type = 'sawtooth';
+    glottalSaw.frequency.setValueAtTime(voiceProfile.f0Start, vStart);
+    glottalSaw.frequency.exponentialRampToValueAtTime(voiceProfile.f0Peak, vPeak);
+    glottalSaw.frequency.exponentialRampToValueAtTime(voiceProfile.f0End, vEnd);
+    sawGain.gain.setValueAtTime(0.32, vStart);
+    glottalSaw.connect(sawGain);
+    sawGain.connect(glottalBus);
+    glottalSaw.start(vStart);
+    glottalSaw.stop(vEnd + 0.02);
+
+    const glottalTri = ctx.createOscillator();
+    const triGain = ctx.createGain();
+    glottalTri.type = 'triangle';
+    glottalTri.frequency.setValueAtTime(voiceProfile.f0Start, vStart);
+    glottalTri.frequency.exponentialRampToValueAtTime(voiceProfile.f0Peak, vPeak);
+    glottalTri.frequency.exponentialRampToValueAtTime(voiceProfile.f0End, vEnd);
+    triGain.gain.setValueAtTime(0.16, vStart);
+    glottalTri.connect(triGain);
+    triGain.connect(glottalBus);
+    glottalTri.start(vStart);
+    glottalTri.stop(vEnd + 0.02);
+
+    const breathBuf = this.createNoiseBuffer(ctx, 0.2);
+    if (breathBuf) {
+      const breath = ctx.createBufferSource();
+      breath.buffer = breathBuf;
+      const breathGain = ctx.createGain();
+      breathGain.gain.setValueAtTime(0.05, vStart);
+      breath.connect(breathGain);
+      breathGain.connect(glottalBus);
+      breath.start(vStart);
+      breath.stop(vEnd + 0.01);
+    }
+
+    // 3. Parallel 3-formant vocal tract filters shaping /ɑ/ -> /ʊ/ ("OU")
+    const vowelEnv = ctx.createGain();
+    vowelEnv.gain.setValueAtTime(0.001, vStart);
+    vowelEnv.gain.linearRampToValueAtTime(0.62, vStart + 0.022);
+    vowelEnv.gain.setValueAtTime(0.54, now + 0.145);
+    vowelEnv.gain.exponentialRampToValueAtTime(0.001, vEnd);
+    vowelEnv.connect(master);
+
+    const formants: Array<{
+      startFreq: number;
+      endFreq: number;
+      q: number;
+      gain: number;
+    }> = [
+      { startFreq: voiceProfile.f1Start, endFreq: voiceProfile.f1End, q: 6.5, gain: 1.0 },
+      { startFreq: voiceProfile.f2Start, endFreq: voiceProfile.f2End, q: 8.0, gain: 0.65 },
+      { startFreq: voiceProfile.f3Start, endFreq: voiceProfile.f3End, q: 9.5, gain: 0.28 },
+    ];
+
+    formants.forEach(({ startFreq, endFreq, q, gain }) => {
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1150, now);
-      bp.Q.setValueAtTime(1.4, now);
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.11, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-      noise.connect(bp);
-      bp.connect(nGain);
-      nGain.connect(master);
-      noise.start(now);
-      noise.stop(now + 0.085);
+      bp.frequency.setValueAtTime(startFreq, vStart);
+      bp.frequency.exponentialRampToValueAtTime(endFreq, vEnd - 0.012);
+      bp.Q.setValueAtTime(q, vStart);
+
+      const fGain = ctx.createGain();
+      fGain.gain.setValueAtTime(gain, vStart);
+
+      sourceLowpass.connect(bp);
+      bp.connect(fGain);
+      fGain.connect(vowelEnv);
+    });
+
+    // 4. Crisp /tʃ/ ("CH!") palatal affricate burst immediately after brief glottal stop
+    const chStart = now + 0.198;
+    const chEnd = now + 0.365;
+    const chBuf = this.createNoiseBuffer(ctx, 0.18);
+    if (chBuf) {
+      const chNoise = ctx.createBufferSource();
+      chNoise.buffer = chBuf;
+
+      const chHp = ctx.createBiquadFilter();
+      chHp.type = 'highpass';
+      chHp.frequency.setValueAtTime(1750, chStart);
+
+      const chBpMain = ctx.createBiquadFilter();
+      chBpMain.type = 'bandpass';
+      chBpMain.frequency.setValueAtTime(voiceProfile.chCenter, chStart);
+      chBpMain.Q.setValueAtTime(2.0, chStart);
+
+      const chBpAir = ctx.createBiquadFilter();
+      chBpAir.type = 'bandpass';
+      chBpAir.frequency.setValueAtTime(voiceProfile.chAir, chStart);
+      chBpAir.Q.setValueAtTime(2.2, chStart);
+
+      const chMainGain = ctx.createGain();
+      chMainGain.gain.setValueAtTime(0.36, chStart);
+
+      const chAirGain = ctx.createGain();
+      chAirGain.gain.setValueAtTime(0.15, chStart);
+
+      const chEnv = ctx.createGain();
+      chEnv.gain.setValueAtTime(0.001, chStart - 0.003);
+      chEnv.gain.linearRampToValueAtTime(1.0, chStart + 0.012);
+      chEnv.gain.exponentialRampToValueAtTime(0.001, chEnd);
+
+      chNoise.connect(chHp);
+      chHp.connect(chBpMain);
+      chHp.connect(chBpAir);
+      chBpMain.connect(chMainGain);
+      chBpAir.connect(chAirGain);
+      chMainGain.connect(chEnv);
+      chAirGain.connect(chEnv);
+      chEnv.connect(master);
+
+      chNoise.start(chStart - 0.003);
+      chNoise.stop(chEnd + 0.01);
     }
   }
 
@@ -705,29 +1007,243 @@ class SoundEngine {
     });
   }
 
+  private playDecodedDisappointedBuffer(ctx: AudioContext, buffer: AudioBuffer, token: number) {
+    if (this.muted || token !== this.disappointedPlayToken) return;
+    this.stopActiveDisappointed();
+    const startSource = () => {
+      if (this.muted || token !== this.disappointedPlayToken) return;
+      try {
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        source.buffer = buffer;
+        gain.gain.setValueAtTime(DISAPPOINTED_SFX_GAIN, ctx.currentTime);
+        source.connect(gain);
+        gain.connect(ctx.destination);
+        source.onended = () => {
+          if (this.activeDisappointedSource === source) {
+            this.activeDisappointedSource = null;
+          }
+          try {
+            source.disconnect();
+            gain.disconnect();
+          } catch {
+            // ignore
+          }
+        };
+        this.activeDisappointedSource = source;
+        const offset = Math.min(DISAPPOINTED_SFX_START_OFFSET_SEC, Math.max(0, buffer.duration - 0.1));
+        source.start(0, offset);
+      } catch {
+        this.playDisappointedHtmlAudioFallback(token);
+      }
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx
+        .resume()
+        .then(startSource)
+        .catch(() => this.playDisappointedHtmlAudioFallback(token));
+    } else {
+      startSource();
+    }
+  }
+
+  private playDisappointedHtmlAudioFallback(token: number) {
+    if (this.muted || token !== this.disappointedPlayToken || typeof Audio === 'undefined') {
+      return;
+    }
+    try {
+      const src = this.disappointedBlobUrl ?? DISAPPOINTED_SFX_URL;
+      const audio = new Audio(src);
+      audio.volume = 1.0;
+      audio.muted = false;
+      this.disappointedAudio = audio;
+      const attemptPlay = () => {
+        if (this.muted || token !== this.disappointedPlayToken) return;
+        try {
+          if (audio.duration && Number.isFinite(audio.duration) && audio.duration > DISAPPOINTED_SFX_START_OFFSET_SEC) {
+            audio.currentTime = DISAPPOINTED_SFX_START_OFFSET_SEC;
+          }
+        } catch {
+          // ignore seek error before metadata
+        }
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (!this.muted && token === this.disappointedPlayToken) {
+              this.playDisappointedSynthFallback();
+            }
+          });
+        }
+      };
+      attemptPlay();
+    } catch {
+      this.playDisappointedSynthFallback();
+    }
+  }
+
   /**
-   * Plays /sfx/disappointed.mp4 on scams, rejections, and missed opportunities,
-   * respecting mute state and running safely as a no-op in Node/headless tests.
+   * Plays the SpongeBob Sad disappointed SFX MP4 on scams, rejections, and declined/missed good chances.
+   * Primary path decodes the MP4 audio track into a Web Audio AudioBuffer (via fetchWithRetry with
+   * same-origin credentials) so playback is instant, boosted cleanly, and immune to iframe media quirks.
    */
   public playDisappointedSfx() {
     if (this.muted || typeof window === 'undefined') return;
-    this.preloadDisappointedAudio();
-    if (this.disappointedAudio) {
-      try {
-        this.disappointedAudio.muted = this.muted;
-        this.disappointedAudio.currentTime = 0;
-        const playPromise = this.disappointedAudio.play();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            this.playDisappointedSynthFallback();
-          });
-        }
+    const token = ++this.disappointedPlayToken;
+    this.stopActiveDisappointed();
+
+    const ctx = this.getContext();
+    if (ctx) {
+      if (this.disappointedBuffer) {
+        this.playDecodedDisappointedBuffer(ctx, this.disappointedBuffer, token);
         return;
-      } catch {
-        // Fall back cleanly to Web Audio synth
       }
+      void this.ensureDisappointedAudioBuffer(ctx).then((buffer) => {
+        if (this.muted || token !== this.disappointedPlayToken) return;
+        if (buffer) {
+          this.playDecodedDisappointedBuffer(ctx, buffer, token);
+        } else {
+          this.playDisappointedHtmlAudioFallback(token);
+        }
+      });
+      return;
     }
-    this.playDisappointedSynthFallback();
+
+    this.playDisappointedHtmlAudioFallback(token);
+  }
+
+  /**
+   * Shimmering Magic Wind Chimes sound effect (strictly 0.50 seconds total duration)
+   * for attractiveness compliments, admiration pop-ups, and romantic/modeling discovery.
+   */
+  public playMagicWindChimesSfx() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const totalDur = MAGIC_WIND_CHIMES_DURATION_SEC; // 0.50s exact cap
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, now);
+    master.gain.linearRampToValueAtTime(0.75, now + 0.02);
+    master.gain.setValueAtTime(0.72, now + totalDur - 0.14);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+    master.connect(ctx.destination);
+
+    // Ascending crystal wind-chime bell cluster finishing cleanly at now + 0.50s
+    const chimes = [
+      { freq: 1046.5, start: 0.0, dur: 0.24, vol: 0.055 },   // C6
+      { freq: 1318.51, start: 0.05, dur: 0.24, vol: 0.06 },  // E6
+      { freq: 1567.98, start: 0.1, dur: 0.24, vol: 0.065 },  // G6
+      { freq: 1975.53, start: 0.15, dur: 0.24, vol: 0.06 },  // B6
+      { freq: 2349.32, start: 0.2, dur: 0.24, vol: 0.055 },  // D7
+      { freq: 2637.02, start: 0.25, dur: 0.25, vol: 0.05 },  // E7 (ends at 0.50s)
+    ];
+
+    chimes.forEach(({ freq, start, dur, vol }) => {
+      const t0 = now + start;
+      const tEnd = Math.min(now + totalDur, t0 + dur);
+
+      const osc = ctx.createOscillator();
+      const harmonic = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const harmGain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+
+      // Subtle metallic bell shimmer overtone
+      harmonic.type = 'sine';
+      harmonic.frequency.setValueAtTime(freq * 2.0, t0);
+
+      harmGain.gain.setValueAtTime(0.28, t0);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(vol, t0 + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+
+      osc.connect(gain);
+      harmonic.connect(harmGain);
+      harmGain.connect(gain);
+      gain.connect(master);
+
+      osc.start(t0);
+      harmonic.start(t0);
+      osc.stop(tEnd);
+      harmonic.stop(tEnd);
+    });
+  }
+
+  /**
+   * Melancholy, sorrowful descending minor-key SFX for ugliness harassment & hurtful looks remarks.
+   * Distinct from comedic disappointed brass and standard negative buzz.
+   */
+  public playSadAppearanceSfx() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.001, now);
+    master.gain.linearRampToValueAtTime(0.85, now + 0.03);
+    master.gain.setValueAtTime(0.8, now + 0.62);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.88);
+    master.connect(ctx.destination);
+
+    // Gentle wistful minor phrase (E4 -> D4 -> C4 -> A3) with warm lowpass tone
+    const notes = [
+      { freq: 329.63, start: 0.0, dur: 0.22, vol: 0.07, droop: false },  // E4
+      { freq: 293.66, start: 0.19, dur: 0.22, vol: 0.068, droop: false }, // D4
+      { freq: 261.63, start: 0.38, dur: 0.24, vol: 0.065, droop: false }, // C4
+      { freq: 220.0, start: 0.56, dur: 0.32, vol: 0.075, droop: true },   // A3 sigh
+    ];
+
+    notes.forEach(({ freq, start, dur, vol, droop }) => {
+      const t0 = now + start;
+      const tEnd = t0 + dur;
+
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      const subGain = ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      if (droop) {
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.965, tEnd);
+      }
+
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(freq * 0.5, t0);
+      subGain.gain.setValueAtTime(0.32, t0);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(920, t0);
+      filter.frequency.exponentialRampToValueAtTime(360, tEnd);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(vol, t0 + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, tEnd);
+
+      osc.connect(filter);
+      sub.connect(subGain);
+      subGain.connect(filter);
+      filter.connect(gain);
+      gain.connect(master);
+
+      osc.start(t0);
+      sub.start(t0);
+      osc.stop(tEnd + 0.01);
+      sub.stop(tEnd + 0.01);
+    });
+  }
+
+  public playAppearanceSfx(kind?: AppearanceSfxKind | null) {
+    if (kind === 'windChimes') {
+      this.playMagicWindChimesSfx();
+    } else if (kind === 'sadAppearance') {
+      this.playSadAppearanceSfx();
+    }
   }
 
   /**
@@ -769,8 +1285,12 @@ export const playPlayerHit = () => soundEngine.playPlayerHit();
 export const playDangerKillerSfx = () => soundEngine.playDangerKillerSfx();
 export const playDangerGhostSfx = () => soundEngine.playDangerGhostSfx();
 export const playDangerCrimeSfx = () => soundEngine.playDangerCrimeSfx();
-export const playDamageOuchSfx = () => soundEngine.playDamageOuchSfx();
+export const playDamageOuchSfx = (gender?: Gender) => soundEngine.playDamageOuchSfx(gender);
 export const playDisappointedSfx = () => soundEngine.playDisappointedSfx();
+export const playMagicWindChimesSfx = () => soundEngine.playMagicWindChimesSfx();
+export const playSadAppearanceSfx = () => soundEngine.playSadAppearanceSfx();
+export const playAppearanceSfx = (kind?: AppearanceSfxKind | null) =>
+  soundEngine.playAppearanceSfx(kind);
 export const playEncounterAlertSfx = (dangerType?: EncounterAlertDangerType | null) =>
   soundEngine.playEncounterAlertSfx(dangerType);
 

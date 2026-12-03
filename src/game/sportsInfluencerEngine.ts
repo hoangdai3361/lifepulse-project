@@ -9,6 +9,7 @@ import {
 import type {
   ActionIconName,
   AthleteDisciplineId,
+  EventOutcomeFeedbackKind,
   FloatingStatPill,
   HallOfFameInduction,
   LifeState,
@@ -32,6 +33,8 @@ export interface SportsInfluencerResult {
   message: LocalizedText;
   tone: LogEntry['tone'];
   sound: 'click' | 'positive' | 'negative' | 'age' | 'death';
+  outcomeFeedback?: EventOutcomeFeedbackKind;
+  missedGoodChance?: boolean;
   icon: ActionIconName;
   title: LocalizedText;
   scoutOffer?: ScoutOfferData | null;
@@ -653,6 +656,8 @@ export function acceptScoutOffer(
       message: msg,
       tone: 'neutral',
       sound: 'click',
+      outcomeFeedback: 'disappointed',
+      missedGoodChance: true,
       icon: 'scoutDraft',
       title,
     };

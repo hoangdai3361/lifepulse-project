@@ -25,8 +25,8 @@ export const MUTANT_ARCHETYPES: MutantArchetypeSpec[] = [
     name: { en: 'Soul Reaper', vi: 'Thôn Phệ Linh Hồn' },
     title: { en: 'Bio-Vampiric Harvester', vi: 'Dị nhân Hấp Hồn' },
     description: {
-      en: 'Passive Soul Siphon + 20% Bonus Combat XP; Crimson Soul Scythe crescent waves; Active Execution Domain.',
-      vi: 'Nội tại Hấp Hồn hồi máu + 20% XP chiến đấu; Lưỡi Hái Đỏ quét bán nguyệt; Kỹ năng Lãnh Địa Tử Thần.',
+      en: 'Passive 20% Lifesteal on damage dealt + 20% Bonus Combat XP; Crimson Soul Scythe crescent waves; Active Execution Domain.',
+      vi: 'Nội tại Hút Máu 20% theo sát thương gây ra + 20% XP chiến đấu; Lưỡi Hái Đỏ quét bán nguyệt; Kỹ năng Lãnh Địa Tử Thần.',
     },
     startingPower: 2500,
     soulGainMultiplier: 1.35,
@@ -904,10 +904,10 @@ export const MUTANT_CLASS_KITS: Record<MutantArchetype, MutantClassKitSpec> = {
   },
   soul_reaper: {
     archetype: 'soul_reaper',
-    passiveTitle: { en: 'Soul Siphon + 20% Bonus XP', vi: 'Hấp Hồn Hồi Máu + 20% XP' },
+    passiveTitle: { en: 'Soul Siphon (20% Lifesteal) + 20% Bonus XP', vi: 'Hấp Hồn (20% Hút Máu) + 20% XP' },
     passiveDesc: {
-      en: 'Restores HP on every enemy kill and permanently earns +20% more combat XP for rapid evolution.',
-      vi: 'Hồi phục HP mỗi khi tiêu diệt quân địch và nhận thêm +20% XP chiến đấu để nâng cấp nhanh hơn.',
+      en: '20% Lifesteal on all damage dealt (plus kill siphon) and permanently earns +20% more combat XP for rapid evolution.',
+      vi: 'Hút máu 20% trên mọi sát thương gây ra (kèm hồi máu khi hạ địch) và nhận thêm +20% XP chiến đấu để nâng cấp nhanh hơn.',
     },
     primaryTitle: { en: 'Crimson Soul Scythes', vi: 'Lưỡi Hái Linh Hồn Đỏ' },
     primaryDesc: {
@@ -920,8 +920,8 @@ export const MUTANT_CLASS_KITS: Record<MutantArchetype, MutantClassKitSpec> = {
       vi: 'Triệu hồi bão lưỡi hái linh hồn khắp đấu trường, kết liễu địch suy yếu và chuyển hóa thành sinh lực.',
     },
     celestialUpgradeDesc: {
-      en: 'Celestial Evolution: +35% Bonus XP, amplified astral cleave waves, and double siphon healing.',
-      vi: 'Tiến Hóa Thần Thánh: +35% XP thưởng, sóng lưỡi hái tinh tú mở rộng và gấp đôi lượng hút máu.',
+      en: 'Celestial Evolution: +35% Bonus XP, amplified astral cleave waves, and enhanced 30% lifesteal.',
+      vi: 'Tiến Hóa Thần Thánh: +35% XP thưởng, sóng lưỡi hái tinh tú mở rộng và tăng hút máu lên 30%.',
     },
   },
 };
@@ -1175,6 +1175,7 @@ export const MUTANT_DORMANT_EVENTS: GameEvent[] = [
     maxAge: 16,
     category: 'mutant',
     icon: 'sanityStabilize',
+    requiresLivingParent: true,
     title: { en: 'Unexplained Pediatric Scan Anomaly', vi: 'Bất Thường Trong Bản Chụp Y Tế Nhi Khoa' },
     prompt: {
       en: 'During a routine hospital checkup, the electroencephalogram spiked off the chart and overloaded two monitor leads. The attending physician quietly asked your parents to sign a referral to a federal genetics clinic.',
@@ -1217,6 +1218,7 @@ export const MUTANT_DORMANT_EVENTS: GameEvent[] = [
     maxAge: 16,
     category: 'mutant',
     icon: 'mutantAwakening',
+    requiresLivingParent: true,
     title: { en: 'Localized Grid Fluctuation', vi: 'Biến Động Lưới Điện Cục Bộ' },
     prompt: {
       en: 'While you suffered a high fever at night, every fluorescent bulb on your street flickered in unison and the temperature in your bedroom plunged ten degrees below ambient.',
@@ -1301,6 +1303,7 @@ export const MUTANT_DORMANT_EVENTS: GameEvent[] = [
     maxAge: 16,
     category: 'mutant',
     icon: 'relationships',
+    requiresLivingParent: true,
     title: { en: 'Whispered Conversation Behind Closed Doors', vi: 'Cuộc Đối Thoại Thì Thầm Sau Cánh Cửa Đóng Kín' },
     prompt: {
       en: 'Late at night you overheard your parents arguing softly over printed news clippings about "Containment Facilities" and whether keeping you at home puts the neighborhood in danger.',

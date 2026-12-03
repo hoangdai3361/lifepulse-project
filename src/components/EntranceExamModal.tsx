@@ -11,16 +11,25 @@ import {
   type ExamSubject,
 } from '../data/entranceExams';
 import { COUNTRIES, l, t } from '../data/i18n';
-import type { ExamSubmissionInput } from '../game/educationEngine';
+import {
+  getGeniusEliminatedOptionIndex,
+  type ExamSubmissionInput,
+} from '../game/educationEngine';
 import type { Language, LocalizedText } from '../types';
 import { ActionLogo } from './ActionIcons';
 
 interface EntranceExamModalProps {
   countryCode: 'VN' | 'US' | 'KR' | 'JP' | 'UK';
   lang: Language;
+  smarts?: number;
   onSubmit: (input: ExamSubmissionInput) => void;
   onClose: () => void;
 }
+
+const ELIMINATED_OPTION_BADGE: LocalizedText = {
+  en: 'Ruled Out',
+  vi: 'Đã loại trừ',
+};
 
 const EXAM_SYSTEM_SUBTITLE: Record<'VN' | 'US' | 'KR' | 'JP' | 'UK', LocalizedText> = {
   VN: {
@@ -70,6 +79,7 @@ const SKILL_TAG_LABELS: Record<
 export const EntranceExamModal: React.FC<EntranceExamModalProps> = ({
   countryCode,
   lang,
+  smarts = 50,
   onSubmit,
   onClose,
 }) => {
@@ -301,6 +311,12 @@ export const EntranceExamModal: React.FC<EntranceExamModalProps> = ({
               <div className="space-y-3">
                 {subject.questions.map((q, qIdx) => {
                   const picked = answers[q.id];
+                  const eliminatedIdx = getGeniusEliminatedOptionIndex(
+                    q.id,
+                    q.options.length,
+                    q.correctIndex,
+                    smarts
+                  );
                   return (
                     <div
                       key={q.id}
@@ -346,28 +362,45 @@ export const EntranceExamModal: React.FC<EntranceExamModalProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {q.options.map((opt, oIdx) => {
                           const selected = picked === oIdx;
+                          const isEliminated = eliminatedIdx === oIdx;
                           const letter = ['A', 'B', 'C', 'D'][oIdx] ?? `${oIdx + 1}`;
                           return (
                             <button
                               key={`${q.id}_${oIdx}`}
                               type="button"
-                              onClick={() =>
-                                setAnswers((prev) => ({ ...prev, [q.id]: oIdx }))
-                              }
-                              className={`text-left px-2.5 py-2 rounded-xl border text-[11px] font-semibold leading-snug transition-all flex items-start gap-1.5 ${
-                                selected
+                              disabled={isEliminated}
+                              onClick={() => {
+                                if (!isEliminated) {
+                                  setAnswers((prev) => ({ ...prev, [q.id]: oIdx }));
+                                }
+                              }}
+                              className={`text-left px-2.5 py-2 rounded-xl border text-[11px] font-semibold leading-snug transition-all flex items-start justify-between gap-1.5 ${
+                                isEliminated
+                                  ? 'bg-slate-100/80 text-slate-400 border-slate-200/70 line-through opacity-60 cursor-not-allowed'
+                                  : selected
                                   ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
                                   : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
                               }`}
                             >
-                              <span
-                                className={`shrink-0 font-black font-mono-nums ${
-                                  selected ? 'text-blue-100' : 'text-blue-700'
-                                }`}
-                              >
-                                {letter}.
-                              </span>
-                              <span className="min-w-0 break-words">{l(opt, lang)}</span>
+                              <div className="flex items-start gap-1.5 min-w-0">
+                                <span
+                                  className={`shrink-0 font-black font-mono-nums ${
+                                    isEliminated
+                                      ? 'text-slate-400'
+                                      : selected
+                                      ? 'text-blue-100'
+                                      : 'text-blue-700'
+                                  }`}
+                                >
+                                  {letter}.
+                                </span>
+                                <span className="min-w-0 break-words">{l(opt, lang)}</span>
+                              </div>
+                              {isEliminated && (
+                                <span className="shrink-0 px-1 py-0.5 rounded bg-slate-200 text-slate-600 text-[9px] font-extrabold no-underline">
+                                  {l(ELIMINATED_OPTION_BADGE, lang)}
+                                </span>
+                              )}
                             </button>
                           );
                         })}

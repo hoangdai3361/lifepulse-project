@@ -747,10 +747,10 @@ export function executeMutantCombatTurn(
     const dmg = Math.round((24 + rng() * 14) * arch.combatAttackBonus * powerRatio);
     eHp = Math.max(0, eHp - dmg);
     pEn = Math.min(100, pEn + 15);
-    const heal = m.archetype === 'soul_reaper' ? Math.round(dmg * 0.25) : 0;
+    const heal = m.archetype === 'soul_reaper' ? Math.max(1, Math.round(dmg * 0.20)) : 0;
     pHp = Math.min(combat.playerMaxHp, pHp + heal);
     nextLogs.push({
-      en: `You fired a Soul / Energy Blast for ${dmg} DMG${heal > 0 ? ` (+${heal} HP drained)` : ''}!`,
+      en: `You fired a Soul / Energy Blast for ${dmg} DMG${heal > 0 ? ` (+${heal} HP lifesteal)` : ''}!`,
       vi: `Bạn tung Xung Năng lượng gây ${dmg} sát thương${heal > 0 ? ` (hút +${heal} HP)` : ''}!`,
     });
   } else if (move === 'barrier') {
@@ -768,9 +768,11 @@ export function executeMutantCombatTurn(
     const dmg = Math.round((44 + rng() * 20) * arch.combatAttackBonus * powerRatio);
     eHp = Math.max(0, eHp - dmg);
     pEn = Math.max(0, pEn - 20);
+    const heal = m.archetype === 'soul_reaper' ? Math.max(1, Math.round(dmg * 0.20)) : 0;
+    pHp = Math.min(combat.playerMaxHp, pHp + heal);
     nextLogs.push({
-      en: `OVERDRIVE SURGE! Spent ${sanityCost}% Sanity for a devastating ${dmg} CRIT strike!`,
-      vi: `BÙNG NỔ QUÁ TẢI! Đốt ${sanityCost}% Tỉnh táo tung đòn chí mạng ${dmg} sát thương!`,
+      en: `OVERDRIVE SURGE! Spent ${sanityCost}% Sanity for a devastating ${dmg} CRIT strike${heal > 0 ? ` (+${heal} HP lifesteal)` : ''}!`,
+      vi: `BÙNG NỔ QUÁ TẢI! Đốt ${sanityCost}% Tỉnh táo tung đòn chí mạng ${dmg} sát thương${heal > 0 ? ` (hút +${heal} HP)` : ''}!`,
     });
   } else {
     // Siphon / EMP Drain
@@ -779,15 +781,17 @@ export function executeMutantCombatTurn(
     pEn = Math.min(100, pEn + stolen + 10);
     const dmg = Math.round((16 + rng() * 10) * powerRatio);
     eHp = Math.max(0, eHp - dmg);
+    const heal = m.archetype === 'soul_reaper' ? Math.max(1, Math.round(dmg * 0.20)) : 0;
+    pHp = Math.min(combat.playerMaxHp, pHp + heal);
     const stunChance = combat.enemyType === 'ai_robot' ? 0.78 : 0.45;
     eStunned = rng() < stunChance;
     nextLogs.push({
       en: `Siphon / EMP Drain hit for ${dmg} DMG, stole ${stolen} Energy${
-        eStunned ? ' and STUNNED the enemy!' : '!'
-      }`,
+        heal > 0 ? `, drained +${heal} HP` : ''
+      }${eStunned ? ' and STUNNED the enemy!' : '!'}`,
       vi: `Hút Năng lượng / Xung EMP gây ${dmg} sát thương, cướp ${stolen} Năng lượng${
-        eStunned ? ' và LÀM CHOÁNG đối thủ!' : '!'
-      }`,
+        heal > 0 ? `, hút +${heal} HP` : ''
+      }${eStunned ? ' và LÀM CHOÁNG đối thủ!' : '!'}`,
     });
   }
 
@@ -993,25 +997,11 @@ export function attemptContainmentBreakout(
     vi: 'Vượt ngục Phòng Giam Cấm',
   };
   const m = ensureMutantState(life);
-  if (!m.containmentCaptured) {
+  if (!m.containmentCaptured && life.prisonYearsLeft <= 0) {
     return {
       life,
       deltas: [],
       message: { en: 'You are not in containment.', vi: 'Bạn hiện không bị giam giữ.' },
-      tone: 'neutral',
-      sound: 'click',
-      icon: 'containmentBreakout',
-      title,
-    };
-  }
-  if (life.actedThisYear.mutantBreakout) {
-    return {
-      life,
-      deltas: [],
-      message: {
-        en: 'Suppression locks are reinforced until next year.',
-        vi: 'Hệ thống khóa từ đã được gia cố—hãy thử lại vào năm sau.',
-      },
       tone: 'neutral',
       sound: 'click',
       icon: 'containmentBreakout',
@@ -1027,12 +1017,14 @@ export function attemptContainmentBreakout(
     const powerSurge = Math.max(50_000, Math.round(m.power * 0.12));
     const next: LifeState = {
       ...life,
+      prisonYearsLeft: 0,
       isFugitive: true,
-      actedThisYear: { ...life.actedThisYear, mutantBreakout: true },
+      actedThisYear: { ...life.actedThisYear, mutantBreakout: false },
       stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 12) },
       mutant: {
         ...m,
         containmentCaptured: false,
+        containmentYears: 0,
         power: m.power + powerSurge,
         threatLevel: clampStat(m.threatLevel + 12),
       },
@@ -1054,13 +1046,13 @@ export function attemptContainmentBreakout(
 
   const next: LifeState = {
     ...life,
-    actedThisYear: { ...life.actedThisYear, mutantBreakout: true },
+    actedThisYear: { ...life.actedThisYear, mutantBreakout: false },
     stats: { ...life.stats, health: clampStat(life.stats.health - 10) },
     sanity: clampStat(life.sanity - 6),
   };
   const msg: LocalizedText = {
-    en: 'EMP tranquilizer cannons forced you back into the cell. Gather strength and strike again next year.',
-    vi: 'Pháo gây mê EMP ép bạn lùi lại phòng giam. Hãy tích tụ nội lực và thử lại vào năm sau.',
+    en: 'EMP tranquilizer cannons forced you back into the cell. Gather strength and strike again.',
+    vi: 'Pháo gây mê EMP ép bạn lùi lại phòng giam. Hãy tích tụ nội lực và đột phá lại.',
   };
   return {
     life: appendLog(next, msg, 'negative', 'containmentBreakout'),
@@ -1130,10 +1122,16 @@ export function pickGroundedMutantLifeEvent(
   if (!life.isMutant) return null;
   const awakened = isMutantAwakened(life);
   const sourcePool = awakened ? MUTANT_AWAKENED_EVENTS : MUTANT_DORMANT_EVENTS;
-  const ageMatched = sourcePool.filter(
+  const activeDyn = life.familyDynamic ?? (life.isOrphan ? 'orphan' : 'loving');
+  const hasLivingParent =
+    activeDyn !== 'orphan' &&
+    activeDyn !== 'parentless' &&
+    life.relationships.some((r) => r.alive && (r.role === 'mother' || r.role === 'father'));
+  const eligiblePool = sourcePool.filter((ev) => !ev.requiresLivingParent || hasLivingParent);
+  const ageMatched = eligiblePool.filter(
     (ev) => life.age >= ev.minAge && life.age <= ev.maxAge
   );
-  const candidates = ageMatched.length > 0 ? ageMatched : sourcePool;
+  const candidates = ageMatched.length > 0 ? ageMatched : eligiblePool;
   const unseen = candidates.filter((ev) => !life.seenEventIds.includes(ev.id));
   const finalPool = unseen.length > 0 ? unseen : candidates;
   if (finalPool.length === 0) return null;

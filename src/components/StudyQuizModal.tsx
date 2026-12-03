@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import type { StudyQuizQuestion } from '../data/educationOverhaul';
 import { l, t } from '../data/i18n';
-import type { Language } from '../types';
+import { getGeniusEliminatedOptionIndex } from '../game/educationEngine';
+import type { Language, LocalizedText } from '../types';
 import { ActionLogo } from './ActionIcons';
 
 interface StudyQuizModalProps {
   questions: StudyQuizQuestion[];
   intensity: 'standard' | 'hard';
   lang: Language;
+  smarts?: number;
   onResolve: (
     lastSelectedIndex: number,
     batchScore: { correctCount: number; totalCount: number }
@@ -15,10 +17,16 @@ interface StudyQuizModalProps {
   onCancel: () => void;
 }
 
+const ELIMINATED_OPTION_BADGE: LocalizedText = {
+  en: 'Ruled Out',
+  vi: 'Đã loại trừ',
+};
+
 export const StudyQuizModal: React.FC<StudyQuizModalProps> = ({
   questions,
   intensity,
   lang,
+  smarts = 50,
   onResolve,
   onCancel,
 }) => {
@@ -29,6 +37,12 @@ export const StudyQuizModal: React.FC<StudyQuizModalProps> = ({
 
   const totalCount = Math.max(1, questions.length);
   const question = questions[Math.min(stepIndex, totalCount - 1)];
+  const eliminatedIdx = getGeniusEliminatedOptionIndex(
+    question.id,
+    question.options.length,
+    question.correctIndex,
+    smarts
+  );
 
   const tierKey =
     question.tier === 'elementary'
@@ -122,10 +136,14 @@ export const StudyQuizModal: React.FC<StudyQuizModalProps> = ({
             const letter = String.fromCharCode(65 + idx);
             const picked = selectedIndex === idx;
             const rightOption = idx === question.correctIndex;
+            const isEliminated = eliminatedIdx === idx;
 
             let btnStyle =
               'bg-white border-slate-200 text-slate-800 hover:bg-slate-50';
-            if (!submitted && picked) {
+            if (isEliminated && !submitted) {
+              btnStyle =
+                'bg-slate-100/80 border-slate-200/70 text-slate-400 line-through opacity-60 cursor-not-allowed';
+            } else if (!submitted && picked) {
               btnStyle = 'bg-blue-600 border-blue-600 text-white shadow-sm';
             } else if (submitted && rightOption) {
               btnStyle = 'bg-emerald-600 border-emerald-600 text-white';
@@ -137,14 +155,23 @@ export const StudyQuizModal: React.FC<StudyQuizModalProps> = ({
               <button
                 key={idx}
                 type="button"
-                disabled={submitted}
-                onClick={() => setSelectedIndex(idx)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-2xl border text-xs font-bold transition-all flex items-start gap-2.5 ${btnStyle}`}
+                disabled={submitted || isEliminated}
+                onClick={() => {
+                  if (!isEliminated) setSelectedIndex(idx);
+                }}
+                className={`w-full text-left px-3.5 py-2.5 rounded-2xl border text-xs font-bold transition-all flex items-start justify-between gap-2.5 ${btnStyle}`}
               >
-                <span className="font-mono-nums font-extrabold shrink-0">
-                  {letter}.
-                </span>
-                <span className="leading-snug">{l(opt, lang)}</span>
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="font-mono-nums font-extrabold shrink-0">
+                    {letter}.
+                  </span>
+                  <span className="leading-snug">{l(opt, lang)}</span>
+                </div>
+                {isEliminated && !submitted && (
+                  <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[10px] font-extrabold no-underline">
+                    {l(ELIMINATED_OPTION_BADGE, lang)}
+                  </span>
+                )}
               </button>
             );
           })}

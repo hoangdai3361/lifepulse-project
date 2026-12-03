@@ -22,6 +22,14 @@ import {
   LOW_LOOKS_AMBIENT_LOGS,
   SEVERE_LOW_LOOKS_AMBIENT_LOGS,
 } from '../data/appearanceEvents';
+import {
+  GENIUS_SMARTS_AMBIENT_LOGS,
+  HIGH_SMARTS_AMBIENT_LOGS,
+  INTELLIGENCE_MULTI_STAGE_EVENTS,
+  LOW_SMARTS_AMBIENT_LOGS,
+  LOW_SMARTS_EVERYDAY_BLUNDER_LOGS,
+  SEVERE_LOW_SMARTS_AMBIENT_LOGS,
+} from '../data/intelligenceEvents';
 import { COUNTRIES, generateRandomName, type CountryPreset } from '../data/i18n';
 import { getNepoRankSpec, NEPO_RANKS } from '../data/nepo';
 import { getCountryRetirementSpec } from '../data/romanceRetirement';
@@ -48,6 +56,7 @@ import {
 } from '../data/livingEconomy';
 import type {
   ActionIconName,
+  ActionResultPopup,
   ActiveMultiStageEventState,
   ActiveMutantCombatState,
   AvatarRaceId,
@@ -127,6 +136,8 @@ import {
   getEventVisualTone,
   getInjuryTreatmentCostUsd,
   getMultiStageEventById,
+  hasLivingParentForEvents,
+  isMissedGoodChanceOutcome,
   getMultiStageEventTriggerProbability,
   getSpecialEncounterTriggerProbability,
   interpolateLocalizedText,
@@ -190,6 +201,7 @@ import {
   checkUniversityAdmission,
   clampGpa4,
   declareSecondaryMajor as declareSecondaryMajorCore,
+  ELITE_ANALYTICAL_MAJORS,
   enrollInPostgrad as enrollInPostgradCore,
   enrollSemesterExchange as enrollSemesterExchangeCore,
   evaluateEntranceExam,
@@ -197,8 +209,11 @@ import {
   generateAlumniContactsForGrad,
   getDiplomaHireProfile,
   getDiscountedAnnualTuitionUsd,
+  getGeniusEliminatedOptionIndex,
   getNextOlympiadChallenge,
+  getPassiveSmartGpaGain,
   getStudyQuizTierForLife,
+  getStudySmartsMultiplier,
   performAcademicResearch as performAcademicResearchCore,
   performCampusActivity as performCampusActivityCore,
   performExtracurricularAction,
@@ -207,6 +222,7 @@ import {
   requestAlumniHelp as requestAlumniHelpCore,
   resolveStudyAbroadVisaDecision,
   resolveStudyQuizOutcome as resolveStudyQuizOutcomeCore,
+  skipSchoolGrade,
   submitLanguageCertExam as submitLanguageCertExamCore,
   submitOlympiadAnswer as submitOlympiadAnswerCore,
   submitPhdDefense as submitPhdDefenseCore,
@@ -265,15 +281,21 @@ export {
   calculateMeritScholarshipPct,
   checkUniversityAdmission,
   clampGpa4,
+  ELITE_ANALYTICAL_MAJORS,
   evaluateEntranceExam,
   getDiplomaHireProfile,
   getDiscountedAnnualTuitionUsd,
+  getGeniusEliminatedOptionIndex,
+  getPassiveSmartGpaGain,
+  getStudySmartsMultiplier,
   getUniGradeBand,
   gpa100To4Scale,
   MAX_YEARLY_EXTRACURRICULARS,
+  skipSchoolGrade,
   type ExamSubmissionInput,
   type UniGradeBand,
 } from './educationEngine';
+export { INTELLIGENCE_MULTI_STAGE_EVENTS } from '../data/intelligenceEvents';
 export {
   attemptContainmentBreakout,
   completeMutantAwakening,
@@ -591,6 +613,7 @@ export interface ActionResult {
   icon?: ActionIconName;
   title?: LocalizedText;
   outcomeFeedback?: EventOutcomeFeedbackKind;
+  missedGoodChance?: boolean;
 }
 
 export interface AgeUpResult {
@@ -612,6 +635,8 @@ export interface AgeUpResult {
   pendingSportMinigame?: SportMinigameRequest | null;
   pendingHallOfFame?: HallOfFameInduction | null;
   pendingMartialInviteTier?: TournamentTierId | null;
+  appearanceComplimentPopup?: ActionResultPopup | null;
+  outcomeFeedback?: EventOutcomeFeedbackKind;
 }
 
 export {
@@ -628,6 +653,7 @@ export {
   getInjuryTreatmentCostUsd,
   getMultiStageEventById,
   getSpecialEncounterTriggerProbability,
+  hasLivingParentForEvents,
   isMiddleClassOrBelowHousehold,
   isSpecialEncounterCategory,
   MODEL_CAREER_MIN_LOOKS,
@@ -827,6 +853,62 @@ export function rollRandomLooks(rng = Math.random): number {
   return 100;
 }
 
+/**
+ * Exact 101-value Smarts probability table (0..100, exact sum = 100.0%):
+ * - 90..100 (3.0% total): strictly rarer as it approaches 100, with P(100) = 0.10%
+ * - 71..89  (12.0% total): strictly decreasing 71 -> 89
+ * - 30..70  (70.0% total): bell-curved around 45-55
+ * - 10..29  (10.0% total): strictly decreasing 29 -> 10
+ * - 0..9    (5.0% total): strictly decreasing 9 -> 0
+ */
+export const SMARTS_WEIGHTS: readonly number[] = (() => {
+  const weights: number[] = new Array<number>(101).fill(0);
+  // 0..9: 10 terms, sum = 5.0%, strictly decreasing 9 -> 0 (0.15 at 0 up to 0.85 at 9)
+  for (let v = 0; v <= 9; v += 1) {
+    weights[v] = 0.15 + (v / 9) * 0.7;
+  }
+  // 10..29: 20 terms, sum = 10.0%, strictly decreasing 29 -> 10 (0.20 at 10 up to 0.80 at 29)
+  for (let v = 10; v <= 29; v += 1) {
+    weights[v] = 0.2 + ((v - 10) / 19) * 0.6;
+  }
+  // 30..70: 41 terms, sum = 70.0%, bell-curved around 50
+  const rawMid: number[] = [];
+  let rawMidSum = 0;
+  for (let v = 30; v <= 70; v += 1) {
+    const dist = Math.abs(v - 50);
+    const val = 2.4 - (dist / 20) * 1.35;
+    rawMid.push(val);
+    rawMidSum += val;
+  }
+  for (let v = 30; v <= 70; v += 1) {
+    weights[v] = (rawMid[v - 30] / rawMidSum) * 70.0;
+  }
+  // 71..89: 19 terms, sum = 12.0%, strictly decreasing 71 -> 89
+  const mean71_89 = 12.0 / 19;
+  const halfSpan71_89 = 0.22;
+  for (let v = 71; v <= 89; v += 1) {
+    weights[v] =
+      mean71_89 + halfSpan71_89 - ((v - 71) / 18) * (2 * halfSpan71_89);
+  }
+  // 90..100: 11 terms, sum = 3.0%, strictly decreasing 90 -> 100, with P(100) = 0.10%
+  // 90..99: 10 terms summing to 2.90%, linear from 0.44 at 90 down to 0.14 at 99
+  for (let v = 90; v <= 99; v += 1) {
+    weights[v] = 0.44 - ((v - 90) / 9) * 0.3;
+  }
+  weights[100] = 0.1;
+  return weights;
+})();
+
+export function rollRandomSmarts(rng = Math.random): number {
+  const total = SMARTS_WEIGHTS.reduce((acc, w) => acc + w, 0);
+  let roll = Math.max(0, Math.min(0.999999999, rng())) * total;
+  for (let v = 0; v <= 100; v += 1) {
+    roll -= SMARTS_WEIGHTS[v];
+    if (roll <= 0) return v;
+  }
+  return 100;
+}
+
 export interface StartingOriginRoll {
   familyBackground: LifeClass;
   isNepoBaby: boolean;
@@ -956,8 +1038,6 @@ export function buildRandomNewLifeConfig(
   const cityName = randomPick(country.cities, rng);
   const name = overrides?.name?.trim() || generateRandomName(country, gender);
 
-  const smartsBonus =
-    origin.familyBackground === 'wealthy' ? 8 : origin.familyBackground === 'elite' ? 10 : 0;
   const appearance = pickDefaultAppearanceForCountry(
     country.code,
     { isUkRoyalty: origin.isUkRoyalty },
@@ -982,7 +1062,7 @@ export function buildRandomNewLifeConfig(
     stats: {
       happiness: 52 + Math.floor(rng() * 34),
       health: 64 + Math.floor(rng() * 30),
-      smarts: clampStat(38 + Math.floor(rng() * 44) + smartsBonus),
+      smarts: rollRandomSmarts(rng),
       looks: rollRandomLooks(rng),
     },
   };
@@ -1293,6 +1373,9 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     familyDynamic,
     isOrphan,
     appearanceRecentIds: {},
+    intelligenceRecentIds: {},
+    hasFullRideScholarship: false,
+    skippedGradesCount: 0,
     race: playerRace,
     skinTone: playerSkinTone,
     hairColor: playerHairColor,
@@ -1341,6 +1424,8 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
       homeCountryCode: country.code,
       isStudyAbroad: false,
       meritScholarshipPct: null,
+      hasFullRideScholarship: false,
+      skippedGradesCount: 0,
       postGradVisaPending: false,
       entranceExamsByCountry: {},
       graduatedPoliceAcademy: false,
@@ -1793,7 +1878,10 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       next.education.stage = 'high_school';
       next.education.schoolName = hs;
       next.education.middleSchoolGpa = clampGpa4(
-        2.35 + (finalPrimaryGpa - 2.35) * 0.45 + (next.stats.smarts / 100) * 0.55
+        Math.min(
+          3.45,
+          2.35 + (finalPrimaryGpa - 2.35) * 0.45 + (next.stats.smarts / 100) * 0.55
+        )
       );
       pushLog(
         {
@@ -1813,7 +1901,10 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       next.education.highSchoolGpa = clampGpa4(
         next.education.highSchoolGpa ?? next.education.middleSchoolGpa ?? 2.8
       );
-      next.education.meritScholarshipPct = calculateMeritScholarshipPct(next.education);
+      next.education.meritScholarshipPct = calculateMeritScholarshipPct(
+        next.education,
+        next.stats.smarts
+      );
       pushLog(
         {
           en: `Entered High School with starting GPA ${next.education.highSchoolGpa.toFixed(2)}. University Merit Scholarship tracking is now active.`,
@@ -1823,8 +1914,27 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
         { icon: 'education' }
       );
     } else if (age === 18 && next.education.stage === 'high_school') {
+      // Apply passive Smarts GPA boost for senior year before graduating
+      const seniorPassiveGain = getPassiveSmartGpaGain(next.stats.smarts);
+      if (seniorPassiveGain > 0) {
+        next.education.highSchoolGpa = clampGpa4(
+          (next.education.highSchoolGpa ?? 2.8) + seniorPassiveGain
+        );
+        next.education.gpa = clampStat(next.education.gpa + Math.round(seniorPassiveGain * 25));
+      }
       next.education.stage = 'graduated';
-      next.education.meritScholarshipPct = calculateMeritScholarshipPct(next.education);
+      const qualifiesFullRide =
+        Boolean(next.hasFullRideScholarship) ||
+        Boolean(next.education.hasFullRideScholarship) ||
+        (next.stats.smarts >= 85 && (next.education.highSchoolGpa ?? 0) >= 3.5);
+      if (qualifiesFullRide) {
+        next.hasFullRideScholarship = true;
+        next.education.hasFullRideScholarship = true;
+      }
+      next.education.meritScholarshipPct = calculateMeritScholarshipPct(
+        next.education,
+        next.stats.smarts
+      );
       pushLog(
         {
           en: `Graduated from ${next.education.schoolName?.en ?? 'High School'}! Sit for University Entrance Exams or apply to Study Abroad in Education.`,
@@ -1833,21 +1943,41 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
         'milestone',
         { icon: 'entranceExam' }
       );
+      if (qualifiesFullRide) {
+        pushLog(
+          {
+            en: 'Full-Ride Merit Scholarship Awarded! Your exceptional Intelligence (85+) and High School GPA earned 100% tuition coverage at any domestic university.',
+            vi: 'Đạt Học bổng Toàn phần Danh dự! Trí tuệ xuất sắc (85+) cùng GPA Trung học ấn tượng giúp bạn được tài trợ 100% học phí đại học.',
+          },
+          'positive',
+          { icon: 'academicProdigy' }
+        );
+      }
     } else if (next.education.stage === 'university') {
       const majorDef = MAJORS.find((m) => m.id === next.education.major);
       next.education.uniYearsDone += 1;
       next.stats.smarts = clampStat(
         next.stats.smarts + (next.education.secondaryMajorKind === 'double' ? 3 : 2)
       );
+      const passiveUniGain = getPassiveSmartGpaGain(next.stats.smarts);
       const uniGpaDrift =
-        (next.stats.smarts >= 88
-          ? 0.14
-          : next.stats.smarts >= 70
-          ? 0.04
+        (passiveUniGain > 0
+          ? passiveUniGain
           : next.stats.smarts < 40
           ? -0.06
           : 0) - (next.education.secondaryMajorKind === 'double' ? 0.02 : 0);
       next.education.uniGpa = clampGpa4((next.education.uniGpa ?? 2.85) + uniGpaDrift);
+      if (passiveUniGain > 0) {
+        next.education.gpa = clampStat(next.education.gpa + Math.round(passiveUniGain * 25));
+        pushLog(
+          {
+            en: `Sharp analytical grasp passively lifted your University GPA by +${passiveUniGain.toFixed(2)} (to ${next.education.uniGpa.toFixed(2)}).`,
+            vi: `Tư duy sắc bén giúp GPA Đại học của bạn tự động tăng thêm +${passiveUniGain.toFixed(2)} (lên ${next.education.uniGpa.toFixed(2)}).`,
+          },
+          'positive',
+          { icon: 'academicProdigy' }
+        );
+      }
 
       if ((next.education.uniGpa ?? 2.85) < 2.0 && next.education.uniYearsDone < 4) {
         if (next.education.academicProbation && (next.education.uniGpa ?? 2.85) < 1.5) {
@@ -1932,15 +2062,54 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       }
     }
 
-    // K-12 Annual Tier GPA Bonus & Boarding Tuition Check (ages 7-17)
+    // K-12 Annual Passive Intelligence GPA Gain, Tier GPA Bonus & Boarding Tuition Check (ages 6-17)
     if (
-      age >= 7 &&
+      age >= 6 &&
       age <= 17 &&
       (next.education.stage === 'elementary' || next.education.stage === 'high_school')
     ) {
+      // Do not apply passive K-12 gain on the initial enrollment / transition milestone years (age 6, 11, 12) where initial stage GPA was just calibrated
+      const isTransitionMilestoneYear = age === 6 || age === 11 || age === 12;
+      const passiveK12Gain = isTransitionMilestoneYear
+        ? 0
+        : getPassiveSmartGpaGain(next.stats.smarts);
+      if (passiveK12Gain > 0) {
+        const scaled100Pts = Math.round(passiveK12Gain * 25);
+        next.education.gpa = clampStat(next.education.gpa + scaled100Pts);
+        let updatedGpaValue = 3.0;
+        if (age <= 10 || next.education.stage === 'elementary') {
+          next.education.primaryGpa = clampGpa4(
+            (next.education.primaryGpa ?? 2.75) + passiveK12Gain
+          );
+          updatedGpaValue = next.education.primaryGpa;
+        } else if (age <= 14) {
+          next.education.middleSchoolGpa = clampGpa4(
+            (next.education.middleSchoolGpa ?? 2.8) + passiveK12Gain
+          );
+          updatedGpaValue = next.education.middleSchoolGpa;
+        } else {
+          next.education.highSchoolGpa = clampGpa4(
+            (next.education.highSchoolGpa ?? 2.8) + passiveK12Gain
+          );
+          updatedGpaValue = next.education.highSchoolGpa;
+          next.education.meritScholarshipPct = calculateMeritScholarshipPct(
+            next.education,
+            next.stats.smarts
+          );
+        }
+        pushLog(
+          {
+            en: `High intelligence passively boosted your school GPA by +${passiveK12Gain.toFixed(2)} (+${scaled100Pts} grade pts, now ${updatedGpaValue.toFixed(2)}).`,
+            vi: `Trí tuệ vượt trội tự động nâng GPA học tập thêm +${passiveK12Gain.toFixed(2)} (+${scaled100Pts} điểm học lực, hiện đạt ${updatedGpaValue.toFixed(2)}).`,
+          },
+          'positive',
+          { icon: 'academicProdigy' }
+        );
+      }
+
       const k12Tier = next.education.schoolTier ?? 'public';
       const tierSpec = K12_SCHOOL_TIERS[k12Tier];
-      if (tierSpec.gpaGainBonus > 0) {
+      if (age >= 7 && tierSpec.gpaGainBonus > 0) {
         if (age <= 10 || next.education.stage === 'elementary') {
           next.education.primaryGpa = clampGpa4(
             (next.education.primaryGpa ?? 2.75) + tierSpec.gpaGainBonus
@@ -1953,7 +2122,10 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
           next.education.highSchoolGpa = clampGpa4(
             (next.education.highSchoolGpa ?? 2.8) + tierSpec.gpaGainBonus
           );
-          next.education.meritScholarshipPct = calculateMeritScholarshipPct(next.education);
+          next.education.meritScholarshipPct = calculateMeritScholarshipPct(
+            next.education,
+            next.stats.smarts
+          );
         }
       }
       if (k12Tier === 'boarding') {
@@ -2161,13 +2333,43 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       grossEarnedIncome += next.career.pension;
     } else {
       grossEarnedIncome += next.career.salary;
+      const isAnalyticalTrack = [
+        'software',
+        'cybersecurity',
+        'gamedev',
+        'data_scientist',
+        'doctor',
+        'lawyer',
+        'finance',
+        'education',
+        'biotech',
+        'quantum_physicist',
+        'engineer',
+        'professor',
+      ].includes(next.career.trackId);
+      const basePerfGain = rng() < 0.65 ? 3 : -2;
+      let adjustedPerfGain = basePerfGain;
+      if (basePerfGain > 0 && isAnalyticalTrack) {
+        if (next.stats.smarts >= 90) {
+          adjustedPerfGain = Math.round(basePerfGain * 1.4);
+        } else if (next.stats.smarts > 70) {
+          adjustedPerfGain = Math.round(basePerfGain * 1.25);
+        } else if (next.stats.smarts < 30) {
+          adjustedPerfGain = Math.max(1, Math.round(basePerfGain * 0.7));
+        }
+      }
       next.career = {
         ...next.career,
         yearsInJob: next.career.yearsInJob + 1,
-        performance: clampStat(next.career.performance + (rng() < 0.65 ? 3 : -2)),
+        performance: clampStat(next.career.performance + adjustedPerfGain),
       };
       if (next.career.salary > next.peakSalary) {
         next.peakSalary = next.career.salary;
+      }
+
+      // Balanced Genius Trade-Off: Overthinking / Perfectionism Stress (+2 to +3/yr) in high-pressure white-collar/CEO roles
+      if (next.stats.smarts >= 90 && (isAnalyticalTrack || next.career.isCeo)) {
+        next.stress = clampStat((next.stress ?? 15) + (next.career.isCeo ? 3 : 2));
       }
 
       let corporateFiscalReportLocal: CorporateFiscalReport | null = null;
@@ -3205,6 +3407,7 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
   }
 
   // 8a. Annual Appearance Ambient Feed Reactions (Looks < 30 or Looks > 70)
+  let appearanceComplimentPopup: ActionResultPopup | null = null;
   if (age >= 7 && !inPrisonThisYear && !next.godhood?.active) {
     const inSchoolAmbient =
       next.education.stage === 'elementary' ||
@@ -3215,16 +3418,32 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     if (next.stats.looks < 30) {
       const ambientChance = next.stats.looks < 10 ? 0.65 : 0.45;
       if (rng() < ambientChance) {
+        const isSevere = next.stats.looks < 10;
         const pool =
-          next.stats.looks < 10 && rng() < 0.65
+          isSevere && rng() < 0.65
             ? SEVERE_LOW_LOOKS_AMBIENT_LOGS
             : LOW_LOOKS_AMBIENT_LOGS;
-        const deltaH = next.stats.looks < 10 ? -3 : -2;
-        const deltaS = next.stats.looks < 10 ? 3 : 2;
+        const deltaH = isSevere ? -5 : -3;
+        const deltaS = isSevere ? 3 : 2;
+        const chosenRemark = randomPick(pool, rng);
         next.stats.happiness = clampStat(next.stats.happiness + deltaH);
         next.stress = clampStat((next.stress ?? 15) + deltaS);
         next.lastAppearanceAmbientAge = age;
-        pushLog(randomPick(pool, rng), 'negative', { icon: 'appearanceBullying' });
+        pushLog(chosenRemark, 'negative', { icon: 'appearanceBullying' });
+        appearanceComplimentPopup = {
+          id: makeId('pop'),
+          icon: 'appearanceBullying',
+          title: isSevere
+            ? { en: 'Harsh Appearance Remark', vi: 'Lời Chê Bai Ngoại Hình Cay Nghiệt' }
+            : { en: 'Hurtful Remark About Your Looks', vi: 'Lời Xì Xào Về Ngoại Hình' },
+          narrative: chosenRemark,
+          tone: 'negative',
+          hideActionOutcomeLabel: true,
+          deltas: [
+            { id: makeId('d'), stat: 'happiness', delta: deltaH },
+            { id: makeId('d'), stat: 'stress', delta: deltaS },
+          ],
+        };
       }
     } else if (
       next.stats.looks > 70 &&
@@ -3237,10 +3456,78 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
           ? HIGH_LOOKS_SCHOOL_AMBIENT_LOGS
           : HIGH_LOOKS_WORK_AMBIENT_LOGS;
         const deltaH = next.stats.looks >= 90 ? 3 : 2;
+        const chosenCompliment = randomPick(pool, rng);
         next.stats.happiness = clampStat(next.stats.happiness + deltaH);
         next.stress = clampStat((next.stress ?? 15) - 1);
         next.lastAppearanceAmbientAge = age;
-        pushLog(randomPick(pool, rng), 'positive', { icon: 'appearanceAdmiration' });
+        pushLog(chosenCompliment, 'positive', { icon: 'appearanceAdmiration' });
+        appearanceComplimentPopup = {
+          id: makeId('pop'),
+          icon: 'appearanceAdmiration',
+          title: inSchoolAmbient
+            ? { en: 'Campus Compliment', vi: 'Lời Khen Tại Trường' }
+            : { en: 'Glowing Compliment', vi: 'Lời Khen Ngợi Nổi Bật' },
+          narrative: chosenCompliment,
+          tone: 'positive',
+          hideActionOutcomeLabel: true,
+          deltas: [
+            { id: makeId('d'), stat: 'happiness', delta: deltaH },
+            { id: makeId('d'), stat: 'stress', delta: -1 },
+          ],
+        };
+      }
+    }
+  }
+
+  // 8a-ii. Balanced Genius Trade-Off in Abusive Childhood Households (smarts >= 90, ages 7-17)
+  if (
+    !inPrisonThisYear &&
+    age >= 7 &&
+    age <= 17 &&
+    next.stats.smarts >= 90 &&
+    next.familyDynamic === 'abusive'
+  ) {
+    next.stress = clampStat((next.stress ?? 15) + 2);
+  }
+
+  // 8a-iii. Low-Smarts Everyday Blunders (smarts < 10, Ages 18+, ~25% annual chance) & Intelligence Ambient Feed Reactions (Ages 7-70)
+  let ageUpOutcomeFeedback: EventOutcomeFeedbackKind | undefined;
+  if (!inPrisonThisYear && !next.godhood?.active) {
+    if (age >= 18 && next.stats.smarts < 10 && rng() < 0.25) {
+      const blunder = randomPick(LOW_SMARTS_EVERYDAY_BLUNDER_LOGS, rng);
+      const actualLossUsd = Math.max(0, Math.min(next.cash, blunder.costUsd));
+      next.cash = Math.max(0, next.cash - actualLossUsd);
+      next.stats.happiness = clampStat(next.stats.happiness - 2);
+      const blunderVars = buildCountryContextVars(next);
+      pushLog(interpolateLocalizedText(blunder.text, blunderVars), 'negative', {
+        icon: 'everydayBlunder',
+        amountUsd: actualLossUsd > 0 ? -actualLossUsd : undefined,
+      });
+      ageUpOutcomeFeedback = 'disappointed';
+    } else if (age >= 7 && age <= 70) {
+      const smarts = next.stats.smarts;
+      if (smarts < 30) {
+        const lowSmartsChance = smarts < 10 ? 0.6 : 0.4;
+        if (rng() < lowSmartsChance) {
+          const pool =
+            smarts < 10
+              ? [...SEVERE_LOW_SMARTS_AMBIENT_LOGS, ...LOW_SMARTS_AMBIENT_LOGS]
+              : LOW_SMARTS_AMBIENT_LOGS;
+          const chosenLine = randomPick(pool, rng);
+          next.lastIntelligenceAmbientAge = age;
+          pushLog(chosenLine, 'neutral', { icon: 'everydayBlunder' });
+        }
+      } else if (smarts > 70) {
+        const highSmartsChance = smarts >= 90 ? 0.65 : 0.45;
+        if (rng() < highSmartsChance) {
+          const pool =
+            smarts >= 90
+              ? [...GENIUS_SMARTS_AMBIENT_LOGS, ...HIGH_SMARTS_AMBIENT_LOGS]
+              : HIGH_SMARTS_AMBIENT_LOGS;
+          const chosenLine = randomPick(pool, rng);
+          next.lastIntelligenceAmbientAge = age;
+          pushLog(chosenLine, 'positive', { icon: 'academicProdigy' });
+        }
       }
     }
   }
@@ -3416,6 +3703,7 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
         const hasPartner = next.relationships.some(
           (r) => r.alive && (r.role === 'partner' || r.role === 'spouse')
         );
+        const hasLivingParent = hasLivingParentForEvents(next);
         const inSchool =
           next.education.stage === 'elementary' ||
           next.education.stage === 'high_school' ||
@@ -3449,6 +3737,7 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
           if (ev.requiresJob && !hasJob) return false;
           if (ev.requiresCeo && !isCeo) return false;
           if (ev.requiresPartner && !hasPartner) return false;
+          if (ev.requiresLivingParent && !hasLivingParent) return false;
           if (ev.requiresInSchool && !inSchool) return false;
           if (ev.requiresRentedProperty && !hasRentedProperty) return false;
           if (ev.requiresMutant && !next.isMutant) return false;
@@ -3502,7 +3791,33 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
             const unseen = eligible.filter((ev) => !next.seenEventIds.includes(ev.id));
             const pool = unseen.length > 0 ? unseen : eligible;
             if (pool.length > 0) {
-              chosenEvent = randomPick(pool, rng);
+              const scamIds = new Set([
+                'elder_scam_call',
+                'extra_adult_freelance_scam',
+                'chain_crypto_bro_1',
+                'chain_crypto_bro_2',
+                'adult_crypto_cousin',
+                'var_stock_rumor',
+                'cultural_tra_chanh_pitch',
+                'var_food_truck_pitch',
+              ]);
+              if (next.stats.smarts < 30) {
+                const scamMult = next.stats.smarts < 10 ? 3.5 : 2.5;
+                const weights = pool.map((ev) => (scamIds.has(ev.id) ? scamMult : 1));
+                const totalW = weights.reduce((a, b) => a + b, 0);
+                let roll = rng() * totalW;
+                let picked = pool[pool.length - 1];
+                for (let idx = 0; idx < pool.length; idx += 1) {
+                  roll -= weights[idx];
+                  if (roll <= 0) {
+                    picked = pool[idx];
+                    break;
+                  }
+                }
+                chosenEvent = picked;
+              } else {
+                chosenEvent = randomPick(pool, rng);
+              }
               next.seenEventIds = [...next.seenEventIds, chosenEvent.id];
             }
           }
@@ -3590,6 +3905,8 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     pendingSportMinigame: sportsSocialTick.pendingSportMinigame,
     pendingHallOfFame: sportsSocialTick.pendingHallOfFame,
     pendingMartialInviteTier: martialYearTick.inviteTier,
+    appearanceComplimentPopup,
+    outcomeFeedback: ageUpOutcomeFeedback,
   };
 }
 
@@ -3806,23 +4123,47 @@ export function resolveEventChoice(
     );
   }
 
+  const resolvedEventTone = getEventVisualTone({
+    eventTone: event.eventTone,
+    dangerCue: event.dangerCue,
+    category: event.category,
+    id: event.id,
+    icon: event.icon,
+    title: event.title,
+  });
+
   const outcomeFeedback = detectEventOutcomeFeedback({
     feedbackCue: picked.feedbackCue,
+    eventTone: resolvedEventTone,
+    choiceId: choice.id,
+    choiceLabel: choice.label,
     text: resolvedOutcomeText,
     tone,
-    healthDelta: picked.effects.health,
+    healthDelta: picked.effects.health ?? 0,
     cashDelta: picked.effects.cash,
     happinessDelta: picked.effects.happiness,
     died: !next.alive,
   });
 
+  const missedGoodChance = isMissedGoodChanceOutcome({
+    eventTone: resolvedEventTone,
+    outcomeFeedback,
+    choiceId: choice.id,
+    choiceLabel: choice.label,
+    text: resolvedOutcomeText,
+    tone,
+    cashDelta: picked.effects.cash,
+    happinessDelta: picked.effects.happiness,
+  });
+
   return {
     life: next,
     deltas,
-    message: picked.text,
+    message: resolvedOutcomeText,
     tone,
     sound: !next.alive ? 'death' : tone === 'positive' ? 'positive' : 'negative',
     outcomeFeedback,
+    ...(missedGoodChance ? { missedGoodChance: true, title: event.title, icon: event.icon } : {}),
   };
 }
 
@@ -3903,19 +4244,23 @@ export function performSchoolAction(
     };
     return {
       ...updatedHs,
-      meritScholarshipPct: calculateMeritScholarshipPct(updatedHs),
+      meritScholarshipPct: calculateMeritScholarshipPct(updatedHs, next.stats.smarts),
     };
   };
+
+  const studyMult = getStudySmartsMultiplier(next.stats.smarts);
 
   switch (actionId) {
     case 'studyHarder': {
       const outcome = pickWeightedOutcome('studyHarder', rng);
       const applied = applyStatDelta(next, { ...(outcome.delta ?? {}), stress: 5 });
       next = applied.next;
-      const gpaPts = outcome.gpaDelta ?? 6;
+      const rawGpaPts = outcome.gpaDelta ?? 6;
+      const gpaPts =
+        rawGpaPts > 0 ? Math.max(1, Math.round(rawGpaPts * studyMult)) : rawGpaPts;
       next.education = applyBracketGpaDelta(
         { ...next.education, gpa: clampStat(next.education.gpa + gpaPts) },
-        gpaPts * 0.04
+        Number((rawGpaPts * 0.04 * (rawGpaPts > 0 ? studyMult : 1)).toFixed(2))
       );
       return {
         life: appendLog(next, outcome.text, outcome.tone, undefined, { icon: 'studyHarder' }),
@@ -3931,10 +4276,12 @@ export function performSchoolAction(
       const outcome = pickWeightedOutcome('libraryCram', rng);
       const applied = applyStatDelta(next, outcome.delta);
       next = applied.next;
-      const gpaPts = outcome.gpaDelta ?? 4;
+      const rawGpaPts = outcome.gpaDelta ?? 4;
+      const gpaPts =
+        rawGpaPts > 0 ? Math.max(1, Math.round(rawGpaPts * studyMult)) : rawGpaPts;
       next.education = applyBracketGpaDelta(
         { ...next.education, gpa: clampStat(next.education.gpa + gpaPts) },
-        gpaPts * 0.04
+        Number((rawGpaPts * 0.04 * (rawGpaPts > 0 ? studyMult : 1)).toFixed(2))
       );
       return {
         life: appendLog(next, outcome.text, outcome.tone, undefined, { icon: 'library' }),
@@ -4160,7 +4507,20 @@ export function computeUniversityEnrollmentCost(
   net4YrUsd: number;
 } {
   const isStudyAbroad = uni.countryCode !== life.countryCode;
-  const meritScholarshipPct = calculateMeritScholarshipPct(life.education);
+  const domesticFullRideEligible =
+    !isStudyAbroad &&
+    (Boolean(life.hasFullRideScholarship) ||
+      Boolean(life.education.hasFullRideScholarship) ||
+      (life.stats.smarts >= 85 && (life.education.highSchoolGpa ?? 0) >= 3.5));
+  const meritScholarshipPct = domesticFullRideEligible
+    ? 100
+    : calculateMeritScholarshipPct(
+        {
+          ...life.education,
+          hasFullRideScholarship: false,
+        },
+        life.stats.smarts
+      );
   const appliedScholarshipPct = useMeritScholarship ? meritScholarshipPct : 0;
   const { grossAnnualUsd, netAnnualUsd: afterMeritAnnualUsd } = getDiscountedAnnualTuitionUsd(
     uni,
@@ -4223,13 +4583,28 @@ export function submitEntranceExam(
       },
     },
   };
+  const breakdownEn = record.subjectBreakdown
+    .map((b) => `${b.subjectName.en}: ${b.scoreLabel}`)
+    .join(' · ');
+  const breakdownVi = record.subjectBreakdown
+    .map((b) => `${b.subjectName.vi}: ${b.scoreLabel}`)
+    .join(' · ');
   const msg: LocalizedText = {
-    en: `Completed Entrance Exam — ${record.displayLabel.en}`,
-    vi: `Hoàn tất Kỳ thi Tuyển sinh — ${record.displayLabel.vi}`,
+    en: breakdownEn
+      ? `Completed Entrance Exam — ${record.displayLabel.en} (${breakdownEn})`
+      : `Completed Entrance Exam — ${record.displayLabel.en}`,
+    vi: breakdownVi
+      ? `Hoàn tất Kỳ thi Tuyển sinh — ${record.displayLabel.vi} (${breakdownVi})`
+      : `Hoàn tất Kỳ thi Tuyển sinh — ${record.displayLabel.vi}`,
   };
   return {
     life: appendLog(next, msg, 'milestone', undefined, { icon: 'entranceExam' }),
     deltas: [],
+    title: {
+      en: 'National Exam Results',
+      vi: 'Kết Quả Kỳ Thi Quốc Gia',
+    },
+    icon: 'entranceExam',
     message: msg,
     tone: 'positive',
     sound: 'positive',
@@ -4271,6 +4646,8 @@ export function enrollInUniversity(
     const adm = checkUniversityAdmission(uni, exam, life.education.highSchoolGpa ?? 2.8, {
       directAdmissionUnlocked: life.education.directAdmissionUnlocked,
       homeCountryCode: life.education.homeCountryCode ?? life.countryCode,
+      smarts: life.stats.smarts,
+      majorId,
     });
     if (!adm.eligible) {
       return {
@@ -4282,8 +4659,26 @@ export function enrollInUniversity(
       };
     }
 
-    const useMerit = paymentMode === 'scholarship' || Boolean(options.useMeritScholarship);
-    const cost = computeUniversityEnrollmentCost(life, uni, useMerit);
+    const isAbroadUni = uni.countryCode !== life.countryCode;
+    const autoFullRide =
+      !isAbroadUni &&
+      paymentMode !== 'loan' &&
+      (Boolean(life.hasFullRideScholarship) ||
+        Boolean(life.education.hasFullRideScholarship) ||
+        (life.stats.smarts >= 85 && (life.education.highSchoolGpa ?? 0) >= 3.5));
+    const useMerit =
+      paymentMode === 'scholarship' || Boolean(options.useMeritScholarship) || autoFullRide;
+    const cost = computeUniversityEnrollmentCost(
+      paymentMode === 'loan' && !options.useMeritScholarship
+        ? {
+            ...life,
+            hasFullRideScholarship: false,
+            education: { ...life.education, hasFullRideScholarship: false },
+          }
+        : life,
+      uni,
+      useMerit
+    );
 
     if (paymentMode === 'scholarship' && cost.meritScholarshipPct <= 0) {
       const msg: LocalizedText = {
@@ -4355,8 +4750,12 @@ export function enrollInUniversity(
       homeCountryCode: homeCode,
       isStudyAbroad: isAbroad,
       meritScholarshipPct: cost.appliedScholarshipPct,
+      hasFullRideScholarship: autoFullRide || next.education.hasFullRideScholarship,
       postGradVisaPending: false,
     };
+    if (autoFullRide) {
+      next.hasFullRideScholarship = true;
+    }
 
     // Attending university removes the staying-with-parents housing option
     next.housing = {
@@ -4388,11 +4787,34 @@ export function enrollInUniversity(
   }
 
   // Legacy 3-arg direct enrollment fallback (kept compatible with existing unit tests)
+  if (ELITE_ANALYTICAL_MAJORS.has(majorId) && life.stats.smarts < 30) {
+    const msg: LocalizedText = {
+      en: 'Admissions board rejected your application: Elite analytical majors (Medicine, Law, Engineering, Computer Science, Natural Sciences) require Smarts 30+.',
+      vi: 'Hội đồng tuyển sinh từ chối hồ sơ: Khối ngành phân tích chuyên sâu (Y khoa, Luật, Kỹ thuật, Khoa học Máy tính, Khoa học Tự nhiên) yêu cầu Trí tuệ từ 30+.',
+    };
+    return { life, deltas: [], message: msg, tone: 'negative', sound: 'negative' };
+  }
+  const autoFullRideLegacy =
+    paymentMode === 'scholarship' &&
+    (Boolean(life.hasFullRideScholarship) ||
+      Boolean(life.education.hasFullRideScholarship) ||
+      (life.stats.smarts >= 85 && (life.education.highSchoolGpa ?? 0) >= 3.5));
   const base4YrTuition = major.annualTuition * 4;
   const coverage = getTuitionCoverageFraction(life.familyBackground);
-  const netTuition = Math.round(base4YrTuition * (1 - coverage));
+  const netTuition = autoFullRideLegacy ? 0 : Math.round(base4YrTuition * (1 - coverage));
 
-  if (paymentMode === 'scholarship' && life.stats.smarts < major.minSmarts + 15) {
+  if (paymentMode === 'scholarship' && life.stats.smarts < 30) {
+    const msg: LocalizedText = {
+      en: 'Merit scholarships are unavailable when Smarts is below 30.',
+      vi: 'Không đủ điều kiện xét học bổng thành tích khi Trí tuệ dưới 30.',
+    };
+    return { life, deltas: [], message: msg, tone: 'negative', sound: 'negative' };
+  }
+  if (
+    paymentMode === 'scholarship' &&
+    !autoFullRideLegacy &&
+    life.stats.smarts < major.minSmarts + 15
+  ) {
     const msg: LocalizedText = {
       en: `Merit scholarship requires Smarts ${major.minSmarts + 15}+.`,
       vi: `Học bổng toàn phần yêu cầu Trí tuệ từ ${major.minSmarts + 15}+.`,
@@ -4504,6 +4926,27 @@ export function payStudentLoan(life: LifeState): ActionResult {
 // ===================== CAREER ACTIONS & EMIGRATION =====================
 
 export function getJobInterviewChance(life: LifeState, track: CareerTrack): number {
+  const isAnalyticalWhiteCollar = [
+    'software',
+    'cybersecurity',
+    'gamedev',
+    'data_scientist',
+    'doctor',
+    'lawyer',
+    'finance',
+    'education',
+    'biotech',
+    'quantum_physicist',
+    'engineer',
+    'professor',
+  ].includes(track.id);
+  const lowSmartsPenaltyMult =
+    isAnalyticalWhiteCollar && life.stats.smarts < 30
+      ? life.stats.smarts < 10
+        ? 0.35
+        : 0.55
+      : 1;
+
   let bonus = 0;
   if (life.education.alumniReferralActive) bonus += 0.25;
   if (
@@ -4517,13 +4960,13 @@ export function getJobInterviewChance(life: LifeState, track: CareerTrack): numb
   if (life.education.hasDegree) {
     const tier = life.education.universityTier ?? 'mid';
     const base = getDiplomaHireProfile(tier, life.education.uniGraduationGpa).hireChance;
-    return Math.min(1, base + bonus);
+    return Math.min(1, (base + bonus) * lowSmartsPenaltyMult);
   }
   const isElite = life.familyBackground === 'elite';
-  if (isElite) return 1;
+  if (isElite && lowSmartsPenaltyMult === 1) return 1;
   if (life.stats.smarts >= track.minSmarts + 15) return 1;
   const raw = 0.72 + Math.max(0, life.stats.smarts - track.minSmarts) * 0.015;
-  return Math.max(0.65, Math.min(1, raw + bonus));
+  return Math.max(0.2, Math.min(1, (raw + bonus) * lowSmartsPenaltyMult));
 }
 
 export function applyForPartTimeGig(life: LifeState, gigId: string): ActionResult {
