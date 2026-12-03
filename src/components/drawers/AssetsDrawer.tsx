@@ -9,6 +9,8 @@ import {
   getParentRentApprovalChance,
   getRealEstatePriceMultiplier,
   getRenovationCost,
+  MAX_PARENT_RENT_YEARS,
+  MIN_PARENT_RENT_YEARS,
   RENTAL_HOUSING_TIERS,
 } from '../../game/engine';
 import type { Currency, RentalHousingTierId } from '../../types';
@@ -54,7 +56,15 @@ export const AssetsPanel: React.FC<ActionDrawerProps> = ({
     }
   }, [initialAssetsSubTab]);
   const [rentSupportTier, setRentSupportTier] = useState<RentalHousingTierId | null>(null);
+  const [rentSupportYears, setRentSupportYears] = useState<number>(1);
   const displayCurrency: Currency = lang === 'vi' ? 'VND' : currency;
+  const hasPriorMultiYearRentSupport =
+    (life.housing?.parentRentCompletedMultiYearTerms ?? 0) > 0;
+  const parentRentYearsLeft = Math.max(
+    0,
+    life.housing?.parentRentYearsRemaining ??
+      (life.housing?.rentCoveredThisYearByParent ? 1 : 0)
+  );
   const bankruptcyDebtUsd = Math.max(0, Math.round(life.bankruptcyDebtUsd ?? 0));
   const creditSummary = computePersonalCreditSummary(life);
   const netWorth = computeNetWorth(life);
@@ -205,6 +215,13 @@ export const AssetsPanel: React.FC<ActionDrawerProps> = ({
               housingInfo.situation === 'rented' && (
                 <span className="mt-1 inline-block px-2 py-0.5 rounded bg-emerald-100 border border-emerald-300 text-[10px] font-extrabold text-emerald-800">
                   {t('rentCoveredByParentsBadge', lang)}
+                  {parentRentYearsLeft > 0
+                    ? ` · ${parentRentYearsLeft} ${
+                        parentRentYearsLeft === 1
+                          ? t('parentRentYearsUnit', lang)
+                          : t('parentRentYearsPluralUnit', lang)
+                      } ${t('parentRentYearsLeftSuffix', lang)}`
+                    : ''}
                 </span>
               )}
             {housingInfo.situation === 'parents' && life.age >= 18 && (
@@ -436,51 +453,128 @@ export const AssetsPanel: React.FC<ActionDrawerProps> = ({
                         : t('rentNowBtn', lang)}
                     </button>
                   )}
-                  {life.age >= 18 && aliveParents.length > 0 && !isCurrent && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRentSupportTier(rentSupportTier === tier.id ? null : tier.id)
-                      }
-                      className="h-9 px-2.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-extrabold hover:bg-amber-200 shrink-0"
-                    >
-                      {t('askParentRentBtn', lang)}
-                    </button>
-                  )}
+                  {life.age >= 18 &&
+                    aliveParents.length > 0 &&
+                    !(isCurrent && Boolean(life.housing?.rentCoveredThisYearByParent)) && (
+                      <button
+                        type="button"
+                        data-testid={`ask-parent-rent-toggle-${tier.id}`}
+                        onClick={() => {
+                          if (rentSupportTier === tier.id) {
+                            setRentSupportTier(null);
+                          } else {
+                            setRentSupportYears(1);
+                            setRentSupportTier(tier.id);
+                          }
+                        }}
+                        className="h-9 px-2.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-extrabold hover:bg-amber-200 shrink-0"
+                      >
+                        {t('askParentRentBtn', lang)}
+                      </button>
+                    )}
                 </div>
 
                 {rentSupportTier === tier.id && aliveParents.length > 0 && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 space-y-1.5">
-                    <div className="text-[10px] font-bold text-amber-900">
-                      {t('askParentRentTitle', lang)}
+                  <div
+                    className="rounded-xl bg-amber-50 border border-amber-200 p-3 space-y-2.5"
+                    data-testid={`ask-parent-rent-panel-${tier.id}`}
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-[11px] font-extrabold text-amber-950">
+                        {t('askParentRentTitle', lang)}
+                      </div>
+                      {hasPriorMultiYearRentSupport && (
+                        <span
+                          data-testid="parent-rent-repeat-penalty-badge"
+                          className="px-2 py-0.5 rounded bg-rose-100 border border-rose-300 text-[10px] font-extrabold text-rose-800"
+                        >
+                          {t('parentRentRepeatPenaltyBadge', lang)}
+                        </span>
+                      )}
                     </div>
+
+                    <div className="rounded-lg bg-white border border-amber-200 p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-slate-700">
+                          {t('parentRentYearsLabel', lang)}
+                        </span>
+                        <span
+                          data-testid="parent-rent-years-value"
+                          className="font-mono-nums font-extrabold text-amber-900"
+                        >
+                          {rentSupportYears}{' '}
+                          {rentSupportYears === 1
+                            ? t('parentRentYearsUnit', lang)
+                            : t('parentRentYearsPluralUnit', lang)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={MIN_PARENT_RENT_YEARS}
+                        max={MAX_PARENT_RENT_YEARS}
+                        step={1}
+                        value={rentSupportYears}
+                        data-testid="parent-rent-years-slider"
+                        onChange={(e) => setRentSupportYears(Number(e.target.value))}
+                        className="w-full accent-amber-600 cursor-pointer"
+                      />
+                      <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono-nums">
+                        <span>
+                          {MIN_PARENT_RENT_YEARS} {t('parentRentYearsUnit', lang)}
+                        </span>
+                        <span className="font-bold text-emerald-700" data-testid="parent-rent-total-cost">
+                          {t('parentRentTotalCostLabel', lang)}:{' '}
+                          {formatCurrency(rentUsd * rentSupportYears, displayCurrency, lang)}
+                        </span>
+                        <span>
+                          {MAX_PARENT_RENT_YEARS} {t('parentRentYearsPluralUnit', lang)}
+                        </span>
+                      </div>
+                    </div>
+
                     {aliveParents.map((parent) => {
                       const oddsPct = Math.round(
-                        getParentRentApprovalChance(parent, rentUsd, life) * 100
+                        getParentRentApprovalChance(parent, rentUsd, life, rentSupportYears) * 100
                       );
                       const asked = Boolean(life.actedThisYear[`askRent_${parent.id}`]);
                       return (
                         <div
                           key={parent.id}
-                          className="flex items-center justify-between gap-2 bg-white rounded-lg border border-amber-200 px-2.5 py-1.5"
+                          className="flex items-center justify-between gap-2 bg-white rounded-lg border border-amber-200 px-2.5 py-2"
                         >
                           <div className="min-w-0 text-[11px]">
-                            <span className="font-bold text-slate-900">{parent.name}</span>{' '}
-                            <span className="text-slate-500">
-                              ({l(ROLE_LABELS[parent.role], lang)})
-                            </span>{' '}
-                            <span className="font-mono-nums font-bold text-emerald-700">
-                              · {oddsPct}%
-                            </span>
+                            <div>
+                              <span className="font-bold text-slate-900">{parent.name}</span>{' '}
+                              <span className="text-slate-500">
+                                ({l(ROLE_LABELS[parent.role], lang)})
+                              </span>{' '}
+                              <span
+                                data-testid={`parent-rent-odds-${parent.id}`}
+                                className={`font-mono-nums font-extrabold ${
+                                  oddsPct >= 55
+                                    ? 'text-emerald-700'
+                                    : oddsPct >= 25
+                                    ? 'text-amber-700'
+                                    : 'text-rose-700'
+                                }`}
+                              >
+                                · {oddsPct}%
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 font-mono-nums">
+                              {t('parentNetWorthShortLabel', lang)}:{' '}
+                              {formatCurrency(parent.netWorth ?? 0, displayCurrency, lang)}
+                            </div>
                           </div>
                           <button
                             type="button"
                             disabled={asked}
+                            data-testid={`send-parent-rent-btn-${parent.id}`}
                             onClick={() => {
-                              onAskParentRent(parent.id, tier.id);
+                              onAskParentRent(parent.id, tier.id, rentSupportYears);
                               setRentSupportTier(null);
                             }}
-                            className="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 disabled:opacity-40"
+                            className="px-2.5 py-1.5 rounded-md bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 disabled:opacity-40 shrink-0"
                           >
                             {t('sendRentRequestBtn', lang)}
                           </button>

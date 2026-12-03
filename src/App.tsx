@@ -67,6 +67,7 @@ import {
   applyStatDelta,
   ascendToGodhood,
   createActiveMultiStageEvent,
+  getDisappointmentPopupMeta,
   getMultiStageEventById,
   askParentForMoney,
   askParentForRentMoney,
@@ -435,7 +436,50 @@ export default function App() {
   const [statPills, setStatPills] = useState<FloatingStatPill[]>([]);
   const [toastMsg, setToastMsg] = useState<LocalizedText | null>(null);
   const [hurtFeedbackActive, setHurtFeedbackActive] = useState<boolean>(false);
-  const [actionPopup, setActionPopup] = useState<ActionResultPopup | null>(null);
+  const [actionPopup, setActionPopup] = useState<ActionResultPopup | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const rawKind = new URLSearchParams(window.location.search).get('test_popup');
+    if (rawKind !== 'missed_chance' && rawKind !== 'fumbled_chance' && rawKind !== 'scammed') {
+      return null;
+    }
+    const meta = getDisappointmentPopupMeta(rawKind);
+    return {
+      id: `test-pop-${rawKind}`,
+      icon: meta.icon,
+      title: meta.title,
+      subtitle:
+        rawKind === 'missed_chance'
+          ? { en: 'Garage Startup Seed Equity Offer', vi: 'Lời Mời Góp Vốn Startup Công Nghệ Từ Gara' }
+          : rawKind === 'fumbled_chance'
+          ? { en: 'Walk-In Breakout Talent Audition', vi: 'Buổi Tuyển Chọn Tài Năng Đột Phá' }
+          : { en: 'Rooftop Blind Date', vi: 'Buổi Hẹn Giấu Mặt Trên Sân Thượng' },
+      narrative:
+        rawKind === 'missed_chance'
+          ? {
+              en: 'Fourteen months later, a tech giant acquired their garage startup—your declined 8% slice would have paid out {usd:85000}!',
+              vi: 'Mười bốn tháng sau, một tập đoàn công nghệ lớn mua lại startup gara đó—phần 8% cổ phần bạn từ chối đáng giá tới {usd:85000}!',
+            }
+          : rawKind === 'fumbled_chance'
+          ? {
+              en: 'Your voice cracked on the very first line, you tripped over a studio cable, and all three judges buzzed you off stage in awkward silence.',
+              vi: 'Giọng bạn lạc tông ngay câu mở đầu, chân vấp vào dây điện trường quay và cả ba giám khảo đồng loạt bấm nút loại trong sự im lặng đến nghẹt thở.',
+            }
+          : {
+              en: 'They spent the whole dinner pitching an MLM wellness powder. Polite exit.',
+              vi: 'Đối phương dành cả bữa tối để rủ bạn bán hàng đa cấp. Bạn xin phép về sớm.',
+            },
+      tone: 'negative',
+      deltas:
+        rawKind === 'scammed'
+          ? [
+              { id: 'd-cash', stat: 'cash', delta: -45 },
+              { id: 'd-hap', stat: 'happiness', delta: -4 },
+            ]
+          : [{ id: 'd-hap', stat: 'happiness', delta: -8 }],
+      missedGoodChance: rawKind === 'missed_chance',
+      disappointmentKind: rawKind,
+    };
+  });
   const [queuedAgeUpPopups, setQueuedAgeUpPopups] = useState<ActionResultPopup[]>([]);
   const [showCommandPuzzle, setShowCommandPuzzle] = useState<boolean>(false);
   const [activeBulletHell, setActiveBulletHell] = useState<BulletHellRequest | null>(null);
@@ -632,7 +676,13 @@ export default function App() {
       defaultTitle?: LocalizedText;
     }
   ) => {
-    const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback, res.life.gender);
+    const effectiveFeedback =
+      res.outcomeFeedback && res.outcomeFeedback !== 'none'
+        ? res.outcomeFeedback
+        : res.disappointmentKind || res.missedGoodChance
+        ? 'disappointed'
+        : res.outcomeFeedback;
+    const playedSpecialFeedback = triggerOutcomeFeedback(effectiveFeedback, res.life.gender);
     if (!playedSpecialFeedback) {
       if (res.sound === 'positive') soundEngine.playPositive();
       else if (res.sound === 'negative') soundEngine.playNegative();
@@ -647,31 +697,33 @@ export default function App() {
       handleLifeDeath(res.life);
     } else {
       setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
-      const isMissedChance = Boolean(res.missedGoodChance);
-      const shouldShowPopup = Boolean(isMissedChance || popupOpts?.showPopup || res.title);
+      const disappointmentKind =
+        res.disappointmentKind ?? (res.missedGoodChance ? 'missed_chance' : undefined);
+      const disappointmentMeta = disappointmentKind
+        ? getDisappointmentPopupMeta(disappointmentKind)
+        : null;
+      const shouldShowPopup = Boolean(disappointmentMeta || popupOpts?.showPopup || res.title);
       if (shouldShowPopup) {
         setActionPopup({
           id: makeId('pop'),
-          icon: isMissedChance
-            ? 'missedChance'
+          icon: disappointmentMeta
+            ? disappointmentMeta.icon
             : res.icon ?? popupOpts?.defaultIcon ?? 'activities',
-          title: isMissedChance
-            ? {
-                en: 'Missed a Good Chance!',
-                vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
-              }
+          title: disappointmentMeta
+            ? disappointmentMeta.title
             : res.title ??
               popupOpts?.defaultTitle ?? {
                 en: 'Action Outcome',
                 vi: 'Kết quả Hành động',
               },
-          ...(isMissedChance && (res.title ?? popupOpts?.defaultTitle)
+          ...(disappointmentMeta && (res.title ?? popupOpts?.defaultTitle)
             ? { subtitle: res.title ?? popupOpts?.defaultTitle }
             : {}),
           narrative: res.message,
           tone: res.tone,
           deltas: res.deltas,
-          missedGoodChance: isMissedChance,
+          missedGoodChance: disappointmentKind === 'missed_chance',
+          ...(disappointmentKind ? { disappointmentKind } : {}),
         });
       }
     }
@@ -708,7 +760,13 @@ export default function App() {
       if (!effectQueued) {
         effectQueued = true;
         pendingActionEffectsRef.current.push(() => {
-          const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback, res.life.gender);
+          const effectiveFeedback =
+            res.outcomeFeedback && res.outcomeFeedback !== 'none'
+              ? res.outcomeFeedback
+              : res.disappointmentKind || res.missedGoodChance
+              ? 'disappointed'
+              : res.outcomeFeedback;
+          const playedSpecialFeedback = triggerOutcomeFeedback(effectiveFeedback, res.life.gender);
           if (!playedSpecialFeedback) {
             if (res.sound === 'positive') soundEngine.playPositive();
             else if (res.sound === 'negative') soundEngine.playNegative();
@@ -730,9 +788,13 @@ export default function App() {
             setActiveEduChallenge(null);
             setTombstone(createTombstone(res.life));
           } else {
-            const isMissedChance = Boolean(res.missedGoodChance);
+            const disappointmentKind =
+              res.disappointmentKind ?? (res.missedGoodChance ? 'missed_chance' : undefined);
+            const disappointmentMeta = disappointmentKind
+              ? getDisappointmentPopupMeta(disappointmentKind)
+              : null;
             const showOpt =
-              isMissedChance ||
+              Boolean(disappointmentMeta) ||
               (typeof popupOpts?.showPopup === 'function'
                 ? popupOpts.showPopup(res)
                 : popupOpts?.showPopup);
@@ -747,26 +809,24 @@ export default function App() {
                   : popupOpts?.defaultTitle;
               setActionPopup({
                 id: makeId('pop'),
-                icon: isMissedChance
-                  ? 'missedChance'
+                icon: disappointmentMeta
+                  ? disappointmentMeta.icon
                   : res.icon ?? resolvedIcon ?? 'activities',
-                title: isMissedChance
-                  ? {
-                      en: 'Missed a Good Chance!',
-                      vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
-                    }
+                title: disappointmentMeta
+                  ? disappointmentMeta.title
                   : res.title ??
                     resolvedTitle ?? {
                       en: 'Action Outcome',
                       vi: 'Kết quả Hành động',
                     },
-                ...(isMissedChance && (res.title ?? resolvedTitle)
+                ...(disappointmentMeta && (res.title ?? resolvedTitle)
                   ? { subtitle: res.title ?? resolvedTitle }
                   : {}),
                 narrative: res.message,
                 tone: res.tone,
                 deltas: res.deltas,
-                missedGoodChance: isMissedChance,
+                missedGoodChance: disappointmentKind === 'missed_chance',
+                ...(disappointmentKind ? { disappointmentKind } : {}),
               });
             }
           }
@@ -982,10 +1042,12 @@ export default function App() {
       setActiveEvent(res.event);
     }
 
+    let immediatePopupUsed = false;
     if (res.appearanceComplimentPopup && !isAppearanceLifeEventThisYear) {
       if (hasHigherPriorityOverlay) {
         setQueuedAgeUpPopups((prev) => [...prev, res.appearanceComplimentPopup!]);
       } else {
+        immediatePopupUsed = true;
         setActiveDrawer(null);
         setActionPopup(res.appearanceComplimentPopup);
         const appearanceKind = getAppearanceSfxKind({
@@ -1001,6 +1063,20 @@ export default function App() {
           soundEngine.playNegative();
         } else {
           soundEngine.playPositive();
+        }
+      }
+    }
+
+    if (res.housingNoticePopup) {
+      if (hasHigherPriorityOverlay || immediatePopupUsed) {
+        setQueuedAgeUpPopups((prev) => [...prev, res.housingNoticePopup!]);
+      } else {
+        setActiveDrawer(null);
+        setActionPopup(res.housingNoticePopup);
+        if (res.housingNoticePopup.tone === 'negative') {
+          soundEngine.playNegative();
+        } else {
+          soundEngine.playClick();
         }
       }
     }
@@ -1122,7 +1198,17 @@ export default function App() {
         handleLifeDeath(res.life);
         return;
       }
-      const playedSpecialFeedback = triggerOutcomeFeedback(res.outcomeFeedback, res.life.gender);
+      const disappointmentKind =
+        res.disappointmentKind ?? (res.missedGoodChance ? 'missed_chance' : undefined);
+      const effectiveFeedback =
+        !res.completed && disappointmentKind && res.outcomeFeedback === 'disappointed'
+          ? 'none'
+          : res.outcomeFeedback && res.outcomeFeedback !== 'none'
+          ? res.outcomeFeedback
+          : res.completed && disappointmentKind
+          ? 'disappointed'
+          : res.outcomeFeedback;
+      const playedSpecialFeedback = triggerOutcomeFeedback(effectiveFeedback, res.life.gender);
       if (!playedSpecialFeedback) {
         if (res.tone === 'positive' || res.tone === 'milestone') {
           soundEngine.playPositive();
@@ -1135,23 +1221,18 @@ export default function App() {
       setSave((prev) => updateSlotInSave(prev, prev.activeSlotIndex, res.life));
       if (res.completed) {
         setActiveMultiStageEvent(null);
-        if (res.missedGoodChance) {
+        if (disappointmentKind) {
+          const meta = getDisappointmentPopupMeta(disappointmentKind);
           setActionPopup({
             id: makeId('pop'),
-            icon: 'missedChance',
-            title: {
-              en: 'Missed a Good Chance!',
-              vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
-            },
+            icon: meta.icon,
+            title: meta.title,
             ...(res.eventTitle ? { subtitle: res.eventTitle } : {}),
-            narrative:
-              res.finalText ?? {
-                en: 'You let a promising opportunity slip away.',
-                vi: 'Bạn vừa để tuột mất một cơ hội đầy hứa hẹn.',
-              },
+            narrative: res.finalText ?? meta.subtitle,
             tone: res.tone,
             deltas: res.deltas,
-            missedGoodChance: true,
+            missedGoodChance: disappointmentKind === 'missed_chance',
+            disappointmentKind,
           });
         }
       } else {
@@ -3570,8 +3651,8 @@ export default function App() {
               defaultIcon: 'askMoney',
             })
           }
-          onAskParentRent={(parentId: string, tierId: RentalHousingTierId) =>
-            applyActionResult(askParentForRentMoney(life, parentId, tierId), {
+          onAskParentRent={(parentId: string, tierId: RentalHousingTierId, years?: number) =>
+            applyActionResult(askParentForRentMoney(life, parentId, tierId, years ?? 1), {
               showPopup: true,
               defaultIcon: 'askRent',
             })
@@ -4404,6 +4485,7 @@ export default function App() {
                   sound: res.sound,
                   outcomeFeedback: res.outcomeFeedback,
                   missedGoodChance: res.missedGoodChance,
+                  disappointmentKind: res.disappointmentKind,
                   title: res.title,
                 };
               },
@@ -4680,6 +4762,22 @@ export default function App() {
               showPopup: true,
               defaultIcon: 'rentApartment',
             });
+          }}
+          onAskParentRent={(parentId, tierId, years) => {
+            applyFreshLifeAction(
+              (curLife) => askParentForRentMoney(curLife, parentId, tierId, years),
+              {
+                showPopup: true,
+                defaultIcon: 'askRent',
+              },
+              {
+                afterApply: (res) => {
+                  if (res.tone === 'positive') {
+                    setAge18Stage(null);
+                  }
+                },
+              }
+            );
           }}
           onOpenFullHousingMarket={() => {
             soundEngine.playClick();

@@ -733,14 +733,32 @@ export const UI_DICT = {
   // Universal Action Result Modal
   actionResultOkBtn: { en: 'Continue', vi: 'Tiếp tục' },
   actionOutcomeLabel: { en: 'Action Outcome', vi: 'Kết quả Hành động' },
-  missedChanceBadgeLabel: { en: 'Opportunity Missed', vi: 'Bỏ lỡ Cơ hội' },
+  missedChanceBadgeLabel: { en: 'Opportunity Missed', vi: 'Bỏ Lỡ Cơ Hội' },
   missedChancePopupTitle: {
     en: 'Missed a Good Chance!',
-    vi: 'Bạn đã bỏ lỡ một cơ hội tốt!',
+    vi: 'Bỏ Lỡ Cơ Hội Vàng!',
   },
   missedChancePopupHint: {
-    en: 'That golden opportunity slipped away. Stay sharp for the next big break!',
-    vi: 'Cơ hội hiếm có ấy vừa vụt qua mất rồi. Hãy sẵn sàng nắm bắt lần tới nhé!',
+    en: 'You walked away from a rare break and watched it slip by.',
+    vi: 'Bạn đã từ chối một cơ hội hiếm có và nhìn nó trôi qua đầy tiếc nuối.',
+  },
+  fumbledChanceBadgeLabel: { en: 'Complete Choke', vi: 'Tự Hủy Cơ Hội' },
+  fumbledChancePopupTitle: {
+    en: 'You Fumbled It!',
+    vi: 'Bạn Đã Tự Phá Hỏng Cơ Hội!',
+  },
+  fumbledChancePopupSubtitle: {
+    en: 'Your performance is shit—you completely choked when it mattered.',
+    vi: 'Màn thể hiện của bạn như cứt—bạn tự phá hỏng cơ hội ngay lúc quan trọng nhất.',
+  },
+  scammedBadgeLabel: { en: 'Trap Sprung', vi: 'Sập Bẫy Lừa Đảo' },
+  scammedPopupTitle: {
+    en: 'You Got Scammed!',
+    vi: 'Bạn Đã Bị Lừa!',
+  },
+  scammedPopupSubtitle: {
+    en: 'You fell straight into their trap and paid the price.',
+    vi: 'Bạn đã sập bẫy ngon ơ và phải trả giá đắt.',
   },
   // 12 Side Gigs & Instant Shift
   sideGigsLowBarrier: { en: 'Low-Barrier Side Gigs (5)', vi: 'Việc làm thêm Phổ thông (5)' },
@@ -1267,7 +1285,7 @@ export const UI_DICT = {
   k12SchoolTierTitle: { en: 'K-12 School Tier', vi: 'Hệ Trường Phổ thông' },
   k12TransferBtn: { en: 'Transfer', vi: 'Chuyển trường' },
   k12CurrentTierBadge: { en: 'Enrolled', vi: 'Đang học' },
-  k12FamilySponsored: { en: 'Family Sponsored ($0)', vi: 'Gia đình đài thọ (0đ)' },
+  k12FamilySponsored: { en: 'Family Sponsored ($0)', vi: 'Ba mẹ tài trợ (0đ)' },
   hsPlacementExamTitle: {
     en: 'Age-15 Selective High School Placement Exam',
     vi: 'Kỳ thi Tuyển sinh Lớp 10 Trường Chuyên',
@@ -1364,12 +1382,12 @@ export const UI_DICT = {
   housingRentalTab: { en: 'Housing Rental', vi: 'Thuê nhà' },
   housingStatusLabel: { en: 'Housing Status', vi: 'Tình trạng Nhà ở' },
   homelessWarningBadge: {
-    en: 'HOMELESS · -10 ALL STATS / YR',
-    vi: 'VÔ GIA CƯ · -10 TẤT CẢ CHỈ SỐ / NĂM',
+    en: 'HOMELESS · -5 HP / -3 LOOKS / -10 HAP & SMARTS / YR',
+    vi: 'VÔ GIA CƯ · -5 SK / -3 NH / -10 HP & TT / NĂM',
   },
   homelessMortalityNote: {
-    en: 'You are homeless! Rent or buy a house, otherwise your Health, Happiness, Smarts, and Looks will decrease by 10 points every year.',
-    vi: 'Bạn đang vô gia cư! Hãy thuê nhà hoặc mua nhà nếu không các chỉ số Sức khỏe, Hạnh phúc, Trí tuệ và Ngoại hình sẽ giảm 10 điểm mỗi năm.',
+    en: 'You are homeless! Rent or buy a house, otherwise every year you will lose 5 Health, 3 Looks, 10 Happiness, and 10 Smarts.',
+    vi: 'Bạn đang vô gia cư! Hãy thuê hoặc mua nhà nếu không mỗi năm bạn sẽ giảm 5 Sức khỏe, 3 Ngoại hình, 10 Hạnh phúc và 10 Trí tuệ.',
   },
   moveInLiveHereBtn: { en: 'Move In & Live Here', vi: 'Chuyển vào Ở' },
   currentlyLivingHereBadge: { en: 'Living Here', vi: 'Đang Ở Đây' },
@@ -1389,14 +1407,24 @@ export const UI_DICT = {
   endLeaseBtn: { en: 'End Lease', vi: 'Hủy hợp đồng' },
   moveOutParentsBtn: { en: 'Move Out Independently', vi: 'Ra Ở Riêng' },
   askParentRentBtn: { en: 'Ask Parents for Rent', vi: 'Xin Tiền Thuê Nhà' },
-  askParentRentTitle: { en: 'Request Annual Rent Support', vi: 'Xin Gia Đình Hỗ Trợ Tiền Thuê Nhà' },
+  askParentRentTitle: { en: 'Request Parent Rent Support', vi: 'Xin Ba Mẹ Tài Trợ Tiền Thuê Nhà' },
   askParentRentHint: {
-    en: 'Approval depends on parent income/net worth, relationship, and student status.',
-    vi: 'Tỷ lệ đồng ý phụ thuộc vào thu nhập/tài sản phụ huynh, mức độ gắn kết và tình trạng sinh viên.',
+    en: 'Choose how many years to request. Longer terms and higher total cost vs. parent net worth lower approval odds.',
+    vi: 'Chọn số năm muốn xin hỗ trợ. Số năm càng dài và tổng chi phí càng lớn so với tài sản ba mẹ thì tỷ lệ đồng ý càng thấp.',
+  },
+  parentRentYearsLabel: { en: 'Years to Request', vi: 'Số năm xin tài trợ' },
+  parentRentTotalCostLabel: { en: 'Total Cost', vi: 'Tổng chi phí' },
+  parentNetWorthShortLabel: { en: 'Net Worth', vi: 'Tài sản' },
+  parentRentYearsUnit: { en: 'yr', vi: 'năm' },
+  parentRentYearsPluralUnit: { en: 'yrs', vi: 'năm' },
+  parentRentYearsLeftSuffix: { en: 'left', vi: 'còn lại' },
+  parentRentRepeatPenaltyBadge: {
+    en: 'Repeat Request: -50% Acceptance',
+    vi: 'Xin lại sau gói nhiều năm: -50% Tỷ lệ đồng ý',
   },
   approvalOddsLabel: { en: 'Approval Odds', vi: 'Tỷ lệ đồng ý' },
   sendRentRequestBtn: { en: 'Request', vi: 'Gửi yêu cầu' },
-  rentCoveredByParentsBadge: { en: 'Covered by Parents', vi: 'Gia đình chi trả' },
+  rentCoveredByParentsBadge: { en: 'Covered by Parents', vi: 'Ba mẹ tài trợ' },
   livingUnder18Note: {
     en: 'Under age 18, your parents cover housing and household expenses ($0 rent).',
     vi: 'Dưới 18 tuổi, gia đình chi trả toàn bộ chỗ ở và sinh hoạt cơ bản (0đ tiền thuê).',
@@ -1783,8 +1811,8 @@ export const UI_DICT = {
     vi: 'Sống vô gia cư',
   },
   age18BeHomelessHint: {
-    en: '-10 to all stats every year until housed',
-    vi: 'Giảm 10 điểm mọi chỉ số mỗi năm cho tới khi có chỗ ở',
+    en: '-5 Health, -3 Looks, -10 Happiness & Smarts every year until housed',
+    vi: 'Giảm 5 Sức khỏe, 3 Ngoại hình, 10 Hạnh phúc & Trí tuệ mỗi năm cho tới khi có chỗ ở',
   },
   age18BegParentsBtn: {
     en: 'Beg Your Parents to Let You Stay',

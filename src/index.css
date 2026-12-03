@@ -119,6 +119,71 @@
   animation: hurt-red-pulse 650ms ease-out forwards;
 }
 
+@keyframes missedChanceFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-missed-fade {
+  animation: missedChanceFadeIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fumbleCringeShake {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-10px, 0, 0) rotate(-1.2deg) scale(1.02);
+  }
+  34% {
+    transform: translate3d(9px, 0, 0) rotate(1.1deg) scale(1);
+  }
+  50% {
+    transform: translate3d(-7px, 0, 0) rotate(-0.8deg);
+  }
+  66% {
+    transform: translate3d(5px, 0, 0) rotate(0.5deg);
+  }
+  82% {
+    transform: translate3d(-3px, 0, 0) rotate(-0.2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.animate-fumble-shake {
+  animation: fumbleCringeShake 480ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes scammedAlertPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(-6px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-scammed-pop {
+  animation: scammedAlertPop 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 /* Custom subtle scrollbar inside feed */
 .life-scroll::-webkit-scrollbar {
   width: 5px;

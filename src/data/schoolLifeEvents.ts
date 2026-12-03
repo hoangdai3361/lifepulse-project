@@ -6,6 +6,8 @@ import type { MultiStageEventSpec } from '../types';
  * All currency amounts are stored strictly as base USD values or {usd:AMOUNT} tokens
  * so Vietnamese mode automatically formats them in VND (1 USD = 25,000 VND).
  */
+export const SCHOOL_GYM_BULLY_EVENT_ID = 'school_gym_bully_event';
+
 export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
   // ==================== PRIMARY SCHOOL (AGES 6-10) — 3 TREES ====================
   {
@@ -2419,6 +2421,245 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
                 effects: { happiness: 6, karma: 5 },
                 popularityDelta: 6,
                 tone: 'milestone',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  },
+  // ==================== MANDATORY ONCE-PER-LIFE SCHOOL EVENT (AGES 7-17) ====================
+  {
+    id: SCHOOL_GYM_BULLY_EVENT_ID,
+    category: 'school_life',
+    icon: 'school_gym_bully_badge',
+    eventTone: 'danger',
+    title: {
+      en: 'Screams Behind the School Gym',
+      vi: 'Tiếng La Hét Sau Nhà Thể Chất',
+    },
+    minAge: 7,
+    maxAge: 17,
+    totalStages: 2,
+    entryNodeId: 'stage_1',
+    excludeFromRandomPool: true,
+    nodes: {
+      stage_1: {
+        id: 'stage_1',
+        stageNumber: 1,
+        prompt: {
+          en: 'Walking past the back of the school gym after class, you see a group of bullies relentlessly beating someone curled up on the concrete. Bruised and bleeding, he locks eyes with you and screams: "Help me! Don\'t just stand there!"',
+          vi: 'Đi ngang phía sau nhà thể chất sau giờ tan học, bạn thấy một nhóm bắt nạt đang đánh đập túi bụi một người nằm cuộn tròn trên nền xi măng. Mặt mũi bầm dập chảy máu, hắn nhìn thẳng vào bạn rồi hét lên: "Cứu tôi với! Đừng đứng trơ ra đó!"',
+        },
+        choices: [
+          {
+            id: 'walk_away',
+            label: {
+              en: 'Walk away and pretend you didn\'t see anything',
+              vi: 'Quay đi và giả vờ như không thấy gì',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                text: {
+                  en: 'You keep your head down, walk briskly toward the school gate, and pretend you saw nothing. The shouting fades behind you, leaving a cold knot of guilt for the rest of the week—you never find out what really happened back there.',
+                  vi: 'Bạn cúi gằm mặt, bước nhanh về phía cổng trường và giả vờ như chẳng thấy gì. Tiếng la hét nhỏ dần phía sau, để lại cảm giác áy náy lạnh sống lưng suốt cả tuần—bạn chẳng bao giờ biết chuyện gì thực sự đã xảy ra ở đó.',
+                },
+                effects: { karma: -6, happiness: -5, stress: 5 },
+                tone: 'negative',
+                feedbackCue: 'none',
+                nextNodeId: null,
+              },
+            ],
+          },
+          {
+            id: 'call_teacher',
+            label: {
+              en: 'Call the teacher',
+              vi: 'Gọi thầy cô',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                text: {
+                  en: 'You sprint to the faculty office and drag a teacher back behind the gym. By the time you return, the beaten guy has vanished—only the bullies are still hanging around, and they see you pointing right at them. With no victim and no proof, the teacher tells everyone to go home.',
+                  vi: 'Bạn chạy thục mạng tới phòng giáo viên rồi kéo một thầy giáo quay lại phía sau nhà thể chất. Khi trở lại, người bị đánh đã biến mất tăm—chỉ còn đám bắt nạt đang đứng đó, và chúng thấy rõ bạn đang chỉ thẳng vào mình. Không có nạn nhân lẫn bằng chứng, thầy giáo đành bảo tất cả đi về.',
+                },
+                effects: { stress: 6 },
+                tone: 'neutral',
+                feedbackCue: 'none',
+                nextNodeId: 'node_cornered_by_bullies',
+              },
+            ],
+          },
+          {
+            id: 'intervene_hero',
+            label: {
+              en: 'Intervene and fight the bullies like a hero',
+              vi: 'Lao vào đánh đám bắt nạt như người hùng',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                condition: 'low_martial_arts_bully',
+                text: {
+                  en: 'You charge in swinging like an action hero and shove one of the bullies back long enough for the beaten guy to scramble up and vault the fence. The rest of the bullies immediately swarm you. You land one desperate punch—then they beat you to shit until a school guard finally breaks it up.',
+                  vi: 'Bạn lao vào vung tay như người hùng phim hành động và đẩy lùi một tên đủ lâu để người bị đánh lồm cồm đứng dậy trèo qua hàng rào. Cả nhóm bắt nạt lập tức ùa vào hội đồng bạn. Bạn tung được một cú đấm tuyệt vọng—rồi bị chúng đánh cho nhừ tử đến khi bảo vệ trường chạy tới can ngăn.',
+                },
+                effects: { health: -55, karma: 10, stress: 12 },
+                minHealthFloor: 10,
+                tone: 'negative',
+                feedbackCue: 'ouch',
+                nextNodeId: 'node_hospital_predator_twist',
+              },
+              {
+                weight: 100,
+                condition: 'high_martial_arts_bully',
+                text: {
+                  en: 'You step in smoothly, slip the first bully\'s wild swing, drop two bullies with clean counters and a sweep, and send the rest scrambling back toward the gym doors. The bruised guy scrambles up, thanks you profusely, and vaults the fence to safety. You walk away barely scratched, feeling like a campus legend.',
+                  vi: 'Bạn bước vào đầy điềm tĩnh, né gọn cú vung tay của tên đầu tiên, hạ gục hai đứa bằng đòn phản công gọn gàng cùng cú quét trụ, khiến cả bọn hốt hoảng chạy tán loạn về phía cửa nhà thể chất. Gã bị đánh bầm dập lồm cồm đứng dậy, rối rít cảm ơn bạn rồi trèo qua hàng rào tẩu thoát. Bạn bước đi chỉ hơi trầy xước nhẹ, cảm thấy mình như huyền thoại cả trường.',
+                },
+                effects: { health: -5, karma: 10, happiness: 15, stress: -5 },
+                popularityDelta: 15,
+                minHealthFloor: 10,
+                tone: 'positive',
+                feedbackCue: 'none',
+                nextNodeId: 'node_martial_hero_predator_twist',
+              },
+            ],
+          },
+        ],
+      },
+      node_cornered_by_bullies: {
+        id: 'node_cornered_by_bullies',
+        stageNumber: 2,
+        title: {
+          en: 'Cornered After School',
+          vi: 'Bị Đám Bắt Nạt Chặn Đường',
+        },
+        prompt: {
+          en: 'The next afternoon, the same bullies corner you in an alley outside school for snitching. They beat you up, trash your backpack ({usd:40}), and spread rumors across campus that you\'re a rat.',
+          vi: 'Chiều hôm sau, chính đám bắt nạt đó chặn đầu bạn trong con hẻm ngoài cổng trường vì tội mách lẻo. Chúng đánh bạn một trận tơi bời, phá nát cặp sách ({usd:40}) và tung tin khắp trường rằng bạn là kẻ mách lẻo.',
+        },
+        choices: [
+          {
+            id: 'sprint_past_bullies',
+            label: {
+              en: 'Try to sprint past the bullies',
+              vi: 'Cố chạy vọt qua đám bắt nạt',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                text: {
+                  en: 'You try to bolt through a gap, take a brutal shoulder check and a flurry of kicks on the way out, and limp home with a trashed {usd:40} backpack while campus rumors explode.',
+                  vi: 'Bạn cố lách qua khe hở để chạy thoát nhưng dính trọn cú húc vai và loạt đá dữ dội, tập tễnh về nhà với chiếc cặp sách trị giá {usd:40} bị phá nát trong khi tin đồn lan khắp trường.',
+                },
+                effects: { health: -24, happiness: -18, stress: 16, cash: -40 },
+                minHealthFloor: 5,
+                popularityDelta: -15,
+                tone: 'negative',
+                feedbackCue: 'ouch',
+              },
+            ],
+          },
+          {
+            id: 'protect_head',
+            label: {
+              en: 'Curl up and protect your head',
+              vi: 'Cuộn người che đầu chịu đòn',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                text: {
+                  en: 'You curl up to shield your face while they stomp your {usd:40} backpack and mock you mercilessly. You avoid the worst blows, but the humiliation and rat rumors follow you down every hallway.',
+                  vi: 'Bạn cuộn người che mặt trong lúc chúng giẫm nát chiếc cặp sách trị giá {usd:40} và chế giễu không thương tiếc. Bạn tránh được đòn nặng nhất, nhưng nỗi nhục cùng tin đồn mách lẻo đeo bám bạn dọc mọi hành lang.',
+                },
+                effects: { health: -18, happiness: -20, stress: 18, cash: -40 },
+                minHealthFloor: 5,
+                popularityDelta: -22,
+                tone: 'negative',
+                feedbackCue: 'ouch',
+              },
+            ],
+          },
+        ],
+      },
+      node_hospital_predator_twist: {
+        id: 'node_hospital_predator_twist',
+        stageNumber: 2,
+        title: {
+          en: 'One Month in the Hospital',
+          vi: 'Một Tháng Nằm Viện',
+        },
+        onEnterSfx: 'disappointed',
+        prompt: {
+          en: 'You spend an entire month in the hospital with bruised ribs, a cast, and a swollen face, missing weeks of classes. During your final week in bed, the evening news flashes a mugshot on the TV in your room: it\'s the exact guy you bled for. Police just arrested him as a wanted child predator who had been lurking near school grounds targeting kids. Even the bullies had only been beating him because they caught him red-handed—and your heroic tackle gave him a month-long head start.',
+          vi: 'Bạn phải nằm viện tròn một tháng vì gãy xương sườn, bó bột và mặt sưng vù, nghỉ học suốt nhiều tuần. Vào tuần cuối nằm trên giường bệnh, bản tin thời sự buổi tối trên TV hiện lên ảnh truy nã của chính gã bạn đã liều mạng cứu. Cảnh sát vừa bắt giữ hắn vì tội xâm hại trẻ em, chuyên rình rập gần cổng trường nhắm vào học sinh. Ngay cả đám bắt nạt kia cũng chỉ đánh hắn vì bắt quả tang tại trận—còn cú lao vào làm anh hùng của bạn đã giúp hắn có thêm một tháng trốn chạy.',
+        },
+        choices: [
+          {
+            id: 'stare_hospital_tv',
+            label: {
+              en: 'Stare at the hospital TV in silence',
+              vi: 'Chết lặng nhìn màn hình TV trong phòng bệnh',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                text: {
+                  en: 'You stare blankly at the mugshot as the hospital discharges you with a {usd:1200} bill and a month of missed schoolwork to catch up on. Every bone still aches for the worst reason imaginable.',
+                  vi: 'Bạn chết lặng nhìn bức ảnh truy nã khi bệnh viện làm thủ tục xuất viện kèm hóa đơn {usd:1200} và cả tháng bài vở còn dang dở. Từng khớp xương vẫn ê ẩm vì lý do tệ hại nhất có thể tưởng tượng.',
+                },
+                effects: { karma: -20, happiness: -25, stress: 20, cash: -1200 },
+                gpaDelta: -0.25,
+                tone: 'negative',
+                feedbackCue: 'none',
+                biographyEntry: {
+                  en: 'Spent a month in the hospital after fighting off bullies like a hero to save a wanted child predator.',
+                  vi: 'Nằm viện một tháng sau khi liều mình đánh đám bắt nạt như người hùng để giải cứu một tên tội phạm xâm hại trẻ em.',
+                },
+              },
+            ],
+          },
+        ],
+      },
+      node_martial_hero_predator_twist: {
+        id: 'node_martial_hero_predator_twist',
+        stageNumber: 2,
+        title: {
+          en: 'One Month Later: Evening News',
+          vi: 'Một Tháng Sau: Bản Tin Thời Sự',
+        },
+        onEnterSfx: 'disappointed',
+        prompt: {
+          en: 'A month later, you are sitting at home when the evening news—and your entire school group chat—explodes with a police mugshot: it\'s the exact guy you rescued behind the gym. Police just arrested him as a wanted child predator who had been stalking kids near the school. Worse yet, the report reveals the bullies had caught him red-handed—and you single-handedly put two of them in the ER while giving a predator a month-long head start. The principal suspends you the next morning as your hero reputation collapses overnight.',
+          vi: 'Một tháng sau, khi đang ở nhà, bản tin thời sự buổi tối—và cả nhóm chat toàn trường—bùng nổ với ảnh truy nã của chính gã bạn đã cứu sau nhà thể chất. Cảnh sát vừa bắt giữ hắn vì tội xâm hại trẻ em, chuyên rình rập học sinh quanh trường. Tệ hơn nữa, bản tin cho biết đám bắt nạt đã bắt quả tang hắn tại trận—và một mình bạn đã đánh hai đứa nhập viện cấp cứu để mở đường cho tên tội phạm trốn chạy cả tháng trời. Hiệu trưởng đình chỉ học bạn ngay sáng hôm sau khi danh tiếng người hùng sụp đổ chỉ sau một đêm.',
+        },
+        choices: [
+          {
+            id: 'mute_phone_ceiling',
+            label: {
+              en: 'Mute your phone and stare at the ceiling',
+              vi: 'Tắt thông báo điện thoại và nhìn trân trân lên trần nhà',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                text: {
+                  en: 'You silence the endless flood of screenshots and accept the principal\'s disciplinary suspension notice. Your martial arts legend turned into campus infamy overnight.',
+                  vi: 'Bạn tắt tiếng hàng loạt tin nhắn kèm ảnh chụp màn hình và lặng lẽ nhận giấy kỷ luật đình chỉ học từ hiệu trưởng. Danh tiếng cao thủ võ thuật của bạn sụp đổ thành vết nhơ khó gột rửa chỉ sau một đêm.',
+                },
+                effects: { karma: -25, happiness: -20, stress: 22 },
+                popularityDelta: -35,
+                disciplinaryWarning: true,
+                tone: 'negative',
+                feedbackCue: 'none',
+                biographyEntry: {
+                  en: 'Single-handedly beat up a group of bullies behind the gym to rescue a wanted child predator.',
+                  vi: 'Một mình hạ gục cả nhóm bắt nạt sau nhà thể chất để giải cứu một tên tội phạm xâm hại trẻ em.',
+                },
               },
             ],
           },

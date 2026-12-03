@@ -24,6 +24,7 @@ import type {
   SocialPlatformId,
   SportMinigameRequest,
   SponsorshipOffer,
+  DisappointmentPopupKind,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
 
@@ -35,6 +36,7 @@ export interface SportsInfluencerResult {
   sound: 'click' | 'positive' | 'negative' | 'age' | 'death';
   outcomeFeedback?: EventOutcomeFeedbackKind;
   missedGoodChance?: boolean;
+  disappointmentKind?: DisappointmentPopupKind;
   icon: ActionIconName;
   title: LocalizedText;
   scoutOffer?: ScoutOfferData | null;
@@ -658,6 +660,7 @@ export function acceptScoutOffer(
       sound: 'click',
       outcomeFeedback: 'disappointed',
       missedGoodChance: true,
+      disappointmentKind: 'missed_chance',
       icon: 'scoutDraft',
       title,
     };

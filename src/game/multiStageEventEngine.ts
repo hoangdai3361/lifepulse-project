@@ -4,12 +4,14 @@ import { FAMILY_LIFE_EVENTS } from '../data/familyLifeEvents';
 import { COUNTRIES, generateRandomName } from '../data/i18n';
 import { INTELLIGENCE_MULTI_STAGE_EVENTS } from '../data/intelligenceEvents';
 import { MULTI_STAGE_DILEMMA_EVENTS } from '../data/multiStageEvents';
-import { SCHOOL_LIFE_EVENTS } from '../data/schoolLifeEvents';
+import { OPPORTUNITY_EVENTS } from '../data/opportunityEvents';
+import { SCHOOL_GYM_BULLY_EVENT_ID, SCHOOL_LIFE_EVENTS } from '../data/schoolLifeEvents';
 import { enforceModelAppearanceRequirement } from '../data/careers';
 import type {
   ActionIconName,
   ActiveMultiStageEventState,
   DangerCueType,
+  DisappointmentPopupKind,
   EventOutcomeFeedbackKind,
   EventQualificationTag,
   EventVisualTone,
@@ -33,11 +35,15 @@ import type {
 import { clampStat, makeId } from '../utils/format';
 import { pickDefaultAppearanceForCountry } from '../utils/avatarProfile';
 import { createPendingTrial } from './expansionEngine';
+import { hasHighMartialArtsForBullyEvent } from './martialArtsEngine';
 
 export {
   APPEARANCE_EVENTS,
   FAMILY_LIFE_EVENTS,
+  hasHighMartialArtsForBullyEvent,
   INTELLIGENCE_MULTI_STAGE_EVENTS,
+  OPPORTUNITY_EVENTS,
+  SCHOOL_GYM_BULLY_EVENT_ID,
   SCHOOL_LIFE_EVENTS,
 };
 
@@ -48,6 +54,7 @@ export const ALL_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
   ...FAMILY_LIFE_EVENTS,
   ...APPEARANCE_EVENTS,
   ...INTELLIGENCE_MULTI_STAGE_EVENTS,
+  ...OPPORTUNITY_EVENTS,
 ];
 
 export const SPECIAL_ENCOUNTER_CATEGORIES: ReadonlySet<MultiStageEventCategory> = new Set([
@@ -445,6 +452,7 @@ export function hasLivingParentForEvents(life: LifeState): boolean {
 
 export function isSpecEligibleForLife(spec: MultiStageEventSpec, life: LifeState): boolean {
   if (spec.isFollowUpArc) return false;
+  if (spec.excludeFromRandomPool) return false;
   if (life.age < spec.minAge || life.age > spec.maxAge) return false;
   if (typeof spec.minLooks === 'number' && life.stats.looks < spec.minLooks) return false;
   if (typeof spec.maxLooks === 'number' && life.stats.looks > spec.maxLooks) return false;
@@ -527,12 +535,15 @@ export function isSpecEligibleForLife(spec: MultiStageEventSpec, life: LifeState
     life.education.stage === 'university' ||
     Boolean(life.education.activePostgrad);
   const hasCareer = Boolean(life.career && !life.career.retired);
+  const isEmployedOrGraduated =
+    hasCareer || Boolean(life.education.hasDegree) || life.education.stage === 'graduated';
 
   if (spec.requiresHauntedProperty && !hasHauntedProp) return false;
   if (spec.requiresOwnedProperty && !hasOwnedProp) return false;
   if (spec.requiresPropertyOrRental && !hasPropOrRental) return false;
   if (spec.requiresRenting && !isRenting) return false;
   if (spec.requiresEmployed && !hasCareer) return false;
+  if (spec.requiresEmployedOrGraduated && !isEmployedOrGraduated) return false;
   if (spec.requiresLuxuryVehicle && !hasLuxuryVehicle) return false;
   if (spec.requiresHighCashUsd && life.cash < spec.requiresHighCashUsd) return false;
   if (spec.requiresHighLooksOrFame && !hasHighLooksOrFame) return false;
@@ -618,6 +629,31 @@ export function pickSpecialEncounterForAge(
 }
 
 /**
+ * Mandatory once-per-life school-years trigger check for "Screams Behind the School Gym" (Ages 7–17).
+ * Fires with priority ahead of ordinary random events once age >= schoolBullyTargetAge while enrolled
+ * in school, and NEVER modifies `lastSpecialEncounterAge`.
+ */
+export function shouldTriggerSchoolGymBullyEvent(life: LifeState): boolean {
+  if (!life.alive || life.prisonYearsLeft > 0 || life.godhood?.active) return false;
+  if (life.hasSeenSchoolBullyEvent) return false;
+  if (life.age < 7 || life.age > 17) return false;
+  const enrolledInSchool =
+    life.education.stage === 'elementary' || life.education.stage === 'high_school';
+  if (!enrolledInSchool) return false;
+  const targetAge =
+    typeof life.schoolBullyTargetAge === 'number' && Number.isFinite(life.schoolBullyTargetAge)
+      ? Math.max(7, Math.min(17, Math.floor(life.schoolBullyTargetAge)))
+      : 12;
+  return life.age >= targetAge;
+}
+
+export function createSchoolGymBullyEvent(life: LifeState): ActiveMultiStageEventState | null {
+  const spec = getMultiStageEventById(SCHOOL_GYM_BULLY_EVENT_ID);
+  if (!spec) return null;
+  return createActiveMultiStageEvent(spec, life);
+}
+
+/**
  * Picks an Ordinary / Everyday Multi-Stage Event from the combined ordinary pool:
  * - School Life Pack (Primary 6-10, Secondary 11-14, High School 15-17, University 18+)
  * - Family Life Pack (Parents & Extended Family, Marriage & In-Laws, Parenting & Legacy)
@@ -637,6 +673,7 @@ export function pickOrdinaryMultiStageEventForAge(
     ...MULTI_STAGE_DILEMMA_EVENTS,
     ...APPEARANCE_EVENTS,
     ...INTELLIGENCE_MULTI_STAGE_EVENTS,
+    ...OPPORTUNITY_EVENTS,
   ];
 
   const recentAppearanceMap = life.appearanceRecentIds ?? {};
@@ -697,6 +734,8 @@ export function pickOrdinaryMultiStageEventForAge(
       if (isScamSpec && life.stats.smarts < 30) {
         w = Math.round(w * (life.stats.smarts < 10 ? 3.5 : 2.5));
       }
+    } else if (spec.category === 'opportunity') {
+      w = 22;
     } else if (spec.category === 'school_life' && inSchoolBand) {
       w = 18;
     } else if (spec.category === 'family_life') {
@@ -783,6 +822,10 @@ const GOOD_EVENT_ICONS = new Set<ActionIconName>([
   'brandSponsorship',
   'championshipCup',
   'scoutDraft',
+  'opportunityEquity',
+  'fleaMarketTreasure',
+  'liveAuditionSpotlight',
+  'vipElevatorPitch',
 ]);
 
 const DANGER_EVENT_ICONS = new Set<ActionIconName>([
@@ -809,6 +852,7 @@ const DANGER_EVENT_ICONS = new Set<ActionIconName>([
   'hireHitman',
   'homeless',
   'worldCrisis',
+  'school_gym_bully_badge',
 ]);
 
 /**
@@ -887,22 +931,117 @@ const DISAPPOINTED_FEEDBACK_REGEX =
 const AVOIDED_NEGATIVE_REGEX =
   /(\b(avoided|dodged|untouched|averted|foiled|bullet)\b|tránh được|thoát nạn|không bị mất|bất thành|né được)/i;
 
-const DECLINED_CHANCE_ID_REGEX =
-  /^(decline|skip|pass|ignore|walk_away|refuse|reject|turn_down|passing|leave_kind_note|stay_friends|stay_close_allies|focus_on_momentum|keep_strict_boundary|keep_client_professional)(_|$)/i;
+export interface DisappointmentPopupVisualMeta {
+  kind: DisappointmentPopupKind;
+  icon: ActionIconName;
+  badgeLabel: LocalizedText;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  cardClass: string;
+  accentBarClass: string;
+  headerBgClass: string;
+  badgeTextClass: string;
+  titleTextClass: string;
+  subtitleBoxClass: string;
+  eventTagClass: string;
+  buttonClass: string;
+  animationClass: string;
+}
 
-const GAMBLE_SKIP_ID_REGEX = /^(skip_ticket|skip_pool)$/i;
+export const DISAPPOINTMENT_POPUP_META: Record<
+  DisappointmentPopupKind,
+  DisappointmentPopupVisualMeta
+> = {
+  missed_chance: {
+    kind: 'missed_chance',
+    icon: 'missed_chance_badge',
+    badgeLabel: { en: 'Opportunity Missed', vi: 'Bỏ Lỡ Cơ Hội' },
+    title: {
+      en: 'Missed a Good Chance!',
+      vi: 'Bỏ Lỡ Cơ Hội Vàng!',
+    },
+    subtitle: {
+      en: 'You walked away from a rare break and watched it slip by.',
+      vi: 'Bạn đã từ chối một cơ hội hiếm có và nhìn nó trôi qua đầy tiếc nuối.',
+    },
+    cardClass:
+      'border-2 border-amber-400 bg-slate-900/95 text-slate-100 shadow-[0_0_24px_rgba(251,191,36,0.22)]',
+    accentBarClass: 'bg-gradient-to-r from-amber-500/80 via-amber-300 to-slate-500',
+    headerBgClass: 'bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 border-b border-amber-400/25',
+    badgeTextClass: 'text-amber-300/90',
+    titleTextClass: 'text-amber-300',
+    subtitleBoxClass: 'border-amber-400/35 bg-amber-950/35 text-amber-200',
+    eventTagClass: 'border-slate-600/80 bg-slate-800/80 text-amber-200',
+    buttonClass:
+      'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950',
+    animationClass: 'animate-missed-fade',
+  },
+  fumbled_chance: {
+    kind: 'fumbled_chance',
+    icon: 'fumbled_chance_badge',
+    badgeLabel: { en: 'Complete Choke', vi: 'Tự Hủy Cơ Hội' },
+    title: {
+      en: 'You Fumbled It!',
+      vi: 'Bạn Đã Tự Phá Hỏng Cơ Hội!',
+    },
+    subtitle: {
+      en: 'Your performance is shit—you completely choked when it mattered.',
+      vi: 'Màn thể hiện của bạn như cứt—bạn tự phá hỏng cơ hội ngay lúc quan trọng nhất.',
+    },
+    cardClass:
+      'border-2 border-orange-500 bg-rose-950/95 text-rose-50 shadow-[0_0_30px_rgba(249,115,22,0.34)]',
+    accentBarClass: 'bg-gradient-to-r from-red-600 via-orange-500 to-rose-600',
+    headerBgClass: 'bg-gradient-to-r from-red-950 via-rose-950 to-orange-950/90 border-b border-orange-500/35',
+    badgeTextClass: 'text-orange-300',
+    titleTextClass: 'text-orange-300',
+    subtitleBoxClass: 'border-orange-500/45 bg-red-950/75 text-orange-200',
+    eventTagClass: 'border-orange-500/40 bg-orange-950/60 text-orange-200',
+    buttonClass:
+      'bg-gradient-to-r from-red-600 via-orange-500 to-rose-600 hover:from-red-500 hover:via-orange-400 hover:to-rose-500 text-white',
+    animationClass: 'animate-fumble-shake',
+  },
+  scammed: {
+    kind: 'scammed',
+    icon: 'scammed_badge',
+    badgeLabel: { en: 'Trap Sprung', vi: 'Sập Bẫy Lừa Đảo' },
+    title: {
+      en: 'You Got Scammed!',
+      vi: 'Bạn Đã Bị Lừa!',
+    },
+    subtitle: {
+      en: 'You fell straight into their trap and paid the price.',
+      vi: 'Bạn đã sập bẫy ngon ơ và phải trả giá đắt.',
+    },
+    cardClass:
+      'border-2 border-fuchsia-500 bg-purple-950/95 text-purple-50 shadow-[0_0_28px_rgba(217,70,239,0.34)]',
+    accentBarClass: 'bg-gradient-to-r from-fuchsia-600 via-purple-500 to-pink-500',
+    headerBgClass: 'bg-gradient-to-r from-purple-950 via-fuchsia-950/90 to-purple-950 border-b border-fuchsia-500/35',
+    badgeTextClass: 'text-fuchsia-300',
+    titleTextClass: 'text-fuchsia-300',
+    subtitleBoxClass: 'border-fuchsia-500/45 bg-fuchsia-950/55 text-fuchsia-200',
+    eventTagClass: 'border-fuchsia-400/40 bg-purple-900/75 text-fuchsia-200',
+    buttonClass:
+      'bg-gradient-to-r from-fuchsia-600 to-purple-600 hover:from-fuchsia-500 hover:to-purple-500 text-white',
+    animationClass: 'animate-scammed-pop',
+  },
+};
 
-const DECLINED_CHANCE_LABEL_REGEX =
-  /(\b(politely decline|decline|pass on|turn down|not interested|stay out|walk away|skip it|skip the)\b|từ chối|bỏ qua|khước từ|không tham gia|lắc đầu|tạm gác)/i;
+export function getDisappointmentPopupMeta(
+  kind: DisappointmentPopupKind
+): DisappointmentPopupVisualMeta {
+  return DISAPPOINTMENT_POPUP_META[kind];
+}
 
 /**
  * Analyzes an event outcome to trigger visceral audio/visual feedback:
  * - 'ouch': physical injury, significant health loss (<= -8), or death
- * - 'disappointed': scams fallen for, rejections, missed opportunities, declined good chances, or humiliating setbacks
+ * - 'disappointed': explicit disappointment popups ('missed_chance' | 'fumbled_chance' | 'scammed'),
+ *   scams fallen for, rejections, or humiliating setbacks
  * - 'none': positive, routine, bill-paying, or avoided-danger outcomes
  */
 export function detectEventOutcomeFeedback(input: {
   feedbackCue?: EventOutcomeFeedbackKind;
+  disappointmentKind?: DisappointmentPopupKind;
   eventTone?: EventVisualTone;
   choiceId?: string;
   choiceLabel?: LocalizedText | null;
@@ -914,10 +1053,12 @@ export function detectEventOutcomeFeedback(input: {
   inflictedInjuries?: MedicalInjuryType[];
   died?: boolean;
 }): EventOutcomeFeedbackKind {
-  if (input.feedbackCue && input.feedbackCue !== 'none') return input.feedbackCue;
+  if (input.feedbackCue === 'none') return 'none';
+  if (input.feedbackCue) return input.feedbackCue;
   if (input.died) return 'ouch';
   if (input.inflictedInjuries && input.inflictedInjuries.length > 0) return 'ouch';
   if (typeof input.healthDelta === 'number' && input.healthDelta <= -8) return 'ouch';
+  if (input.disappointmentKind) return 'disappointed';
 
   const enText = input.text?.en ?? '';
   const viText = input.text?.vi ?? '';
@@ -944,21 +1085,6 @@ export function detectEventOutcomeFeedback(input: {
     }
   }
 
-  const matchesDeclinedChoice =
-    input.eventTone === 'good' &&
-    (input.cashDelta ?? 0) <= 0 &&
-    (DECLINED_CHANCE_ID_REGEX.test(input.choiceId ?? '') ||
-      DECLINED_CHANCE_LABEL_REGEX.test(
-        `${input.choiceLabel?.en ?? ''} ${input.choiceLabel?.vi ?? ''}`
-      ));
-
-  if (matchesDeclinedChoice) {
-    const isGambleSkip = GAMBLE_SKIP_ID_REGEX.test(input.choiceId ?? '');
-    if (!isGambleSkip || (input.happinessDelta ?? 0) < 0 || input.tone === 'negative') {
-      return 'disappointed';
-    }
-  }
-
   const isRelievedOrUpbeat =
     isPositiveOutcome ||
     ((input.happinessDelta ?? 0) > 0 &&
@@ -981,9 +1107,42 @@ const MISSED_CHANCE_TEXT_REGEX =
   /(missed opportunity|missed your chance|slipped away|passed up|walked away from|let .* slip|lost your chance|bỏ lỡ|vụt mất|tuột mất|lỡ mất cơ hội|lỡ hẹn)/i;
 
 /**
- * Returns true when the player declined, passed on, or missed out on a promising good chance.
+ * Deterministically resolves which disappointment popup (if any) an event outcome triggers:
+ * - Explicit `disappointmentKind` on an outcome always wins (`'missed_chance' | 'fumbled_chance' | 'scammed'`).
+ * - Falls back to `'missed_chance'` only when non-positive outcome text explicitly signals a missed chance.
+ * - Never misfires on ordinary bad luck, polite romance declines, balanced school choices, or orphan events.
+ */
+export function resolveDisappointmentKind(input: {
+  disappointmentKind?: DisappointmentPopupKind;
+  eventTone?: EventVisualTone;
+  outcomeFeedback?: EventOutcomeFeedbackKind;
+  choiceId?: string;
+  choiceLabel?: LocalizedText | null;
+  text?: LocalizedText | null;
+  tone?: LogEntry['tone'];
+  cashDelta?: number;
+  happinessDelta?: number;
+}): DisappointmentPopupKind | undefined {
+  if (input.disappointmentKind) return input.disappointmentKind;
+
+  const combinedText = `${input.text?.en ?? ''} ${input.text?.vi ?? ''}`;
+  if (
+    input.tone !== 'positive' &&
+    input.tone !== 'milestone' &&
+    combinedText.trim().length > 0 &&
+    MISSED_CHANCE_TEXT_REGEX.test(combinedText)
+  ) {
+    return 'missed_chance';
+  }
+
+  return undefined;
+}
+
+/**
+ * Returns true when the player specifically declined, passed on, or missed out on a real opportunity.
  */
 export function isMissedGoodChanceOutcome(input: {
+  disappointmentKind?: DisappointmentPopupKind;
   eventTone?: EventVisualTone;
   outcomeFeedback?: EventOutcomeFeedbackKind;
   choiceId?: string;
@@ -993,37 +1152,7 @@ export function isMissedGoodChanceOutcome(input: {
   cashDelta?: number;
   happinessDelta?: number;
 }): boolean {
-  const isGambleTake = /^(join_pool|scratch_it)$/i.test(input.choiceId ?? '');
-  if (input.eventTone === 'good' && !isGambleTake) {
-    if (input.outcomeFeedback === 'disappointed') return true;
-    const isGambleSkip = GAMBLE_SKIP_ID_REGEX.test(input.choiceId ?? '');
-    if (
-      !isGambleSkip &&
-      (input.cashDelta ?? 0) <= 0 &&
-      (DECLINED_CHANCE_ID_REGEX.test(input.choiceId ?? '') ||
-        DECLINED_CHANCE_LABEL_REGEX.test(
-          `${input.choiceLabel?.en ?? ''} ${input.choiceLabel?.vi ?? ''}`
-        ))
-    ) {
-      return true;
-    }
-    if (isGambleSkip && ((input.happinessDelta ?? 0) < 0 || input.tone === 'negative')) {
-      return true;
-    }
-    if (input.tone === 'negative' && (input.cashDelta ?? 0) <= 0) return true;
-  }
-
-  const combinedText = `${input.text?.en ?? ''} ${input.text?.vi ?? ''}`;
-  if (
-    input.tone !== 'positive' &&
-    input.tone !== 'milestone' &&
-    combinedText.trim().length > 0 &&
-    MISSED_CHANCE_TEXT_REGEX.test(combinedText)
-  ) {
-    return true;
-  }
-
-  return false;
+  return resolveDisappointmentKind(input) === 'missed_chance';
 }
 
 export function pickMultiStageEventForAge(
@@ -1129,7 +1258,9 @@ export interface MultiStageChoiceResolution {
   died: boolean;
   tone: 'neutral' | 'positive' | 'negative' | 'milestone' | 'crime';
   outcomeFeedback: EventOutcomeFeedbackKind;
+  stageEnterSfx?: EventOutcomeFeedbackKind;
   missedGoodChance?: boolean;
+  disappointmentKind?: DisappointmentPopupKind;
   eventTitle?: LocalizedText;
   finalText?: LocalizedText;
   eventIcon?: ActionIconName;
@@ -1170,15 +1301,24 @@ export function resolveMultiStageChoice(
   const visibleChoices = getVisibleNodeChoices(node, life);
   const choice = visibleChoices.find((c) => c.id === choiceId) ?? visibleChoices[0];
 
+  // Filter conditional outcomes (e.g. silent martial arts mastery branch) before weighted roll
+  const highMartialArtsBully = hasHighMartialArtsForBullyEvent(life);
+  const eligibleOutcomes = choice.outcomes.filter((o) => {
+    if (o.condition === 'high_martial_arts_bully') return highMartialArtsBully;
+    if (o.condition === 'low_martial_arts_bully') return !highMartialArtsBully;
+    return true;
+  });
+  const outcomePool = eligibleOutcomes.length > 0 ? eligibleOutcomes : choice.outcomes;
+
   // Weighted roll using live character stats
-  const weights = choice.outcomes.map((o) => computeEffectiveOutcomeWeight(o, life));
+  const weights = outcomePool.map((o) => computeEffectiveOutcomeWeight(o, life));
   const totalWeight = weights.reduce((acc, w) => acc + w, 0);
   let roll = rng() * totalWeight;
-  let picked = choice.outcomes[0];
-  for (let i = 0; i < choice.outcomes.length; i++) {
+  let picked = outcomePool[0];
+  for (let i = 0; i < outcomePool.length; i++) {
     roll -= weights[i];
     if (roll <= 0) {
-      picked = choice.outcomes[i];
+      picked = outcomePool[i];
       break;
     }
   }
@@ -1229,7 +1369,11 @@ export function resolveMultiStageChoice(
     const ef = mergedEffects;
     if (typeof ef.health === 'number' && ef.health !== 0) {
       const before = next.stats.health;
-      next.stats.health = clampStat(before + ef.health);
+      let targetHealth = clampStat(before + ef.health);
+      if (typeof picked.minHealthFloor === 'number' && ef.health < 0 && before > 0) {
+        targetHealth = Math.max(picked.minHealthFloor, targetHealth);
+      }
+      next.stats.health = targetHealth;
       stepHealthDelta = next.stats.health - before;
       if (stepHealthDelta !== 0) deltas.push({ id: makeId('d'), stat: 'health', delta: stepHealthDelta });
     }
@@ -1365,10 +1509,16 @@ export function resolveMultiStageChoice(
     }
   }
 
-  // Popularity / Fame boost
+  // Popularity / Fame boost (also sync school popularity when enrolled)
   if (typeof picked.popularityDelta === 'number' && picked.popularityDelta !== 0) {
     const curPop = next.popularity ?? 30;
     next.popularity = clampStat(curPop + picked.popularityDelta);
+    if (getActiveSchoolBand(next) !== null) {
+      next.education = {
+        ...next.education,
+        popularity: clampStat((next.education.popularity ?? 55) + picked.popularityDelta),
+      };
+    }
     if (next.fame) {
       next.fame = {
         ...next.fame,
@@ -1486,6 +1636,23 @@ export function resolveMultiStageChoice(
         next.education.stage = 'high_school';
         next.education.middleSchoolGpa = Math.max(3.5, next.education.primaryGpa ?? 3.5);
       }
+    }
+  }
+
+  // School disciplinary warning/mark (e.g. suspension from campus incident)
+  if (picked.disciplinaryWarning) {
+    next.education = {
+      ...next.education,
+      disciplinaryWarnings: (next.education.disciplinaryWarnings ?? 0) + 1,
+    };
+  }
+
+  // Permanent bilingual Biography entry
+  if (picked.biographyEntry) {
+    const existingBio = Array.isArray(next.biographyEntries) ? next.biographyEntries : [];
+    const alreadyRecorded = existingBio.some((e) => e.en === picked.biographyEntry!.en);
+    if (!alreadyRecorded) {
+      next.biographyEntries = [...existingBio, picked.biographyEntry];
     }
   }
 
@@ -1785,6 +1952,7 @@ export function resolveMultiStageChoice(
 
   const stepFeedback = detectEventOutcomeFeedback({
     feedbackCue: picked.outcomeSfx ?? picked.feedbackCue,
+    disappointmentKind: picked.disappointmentKind,
     eventTone: resolvedEventTone,
     choiceId: choice.id,
     choiceLabel: choice.label,
@@ -1797,7 +1965,8 @@ export function resolveMultiStageChoice(
     died: !next.alive,
   });
 
-  const missedGoodChance = isMissedGoodChanceOutcome({
+  const disappointmentKind = resolveDisappointmentKind({
+    disappointmentKind: picked.disappointmentKind,
     eventTone: resolvedEventTone,
     outcomeFeedback: stepFeedback,
     choiceId: choice.id,
@@ -1807,6 +1976,7 @@ export function resolveMultiStageChoice(
     cashDelta: stepCashDelta,
     happinessDelta: stepHappinessDelta,
   });
+  const missedGoodChance = disappointmentKind === 'missed_chance';
 
   if (nextNode) {
     const nextActiveEvent: ActiveMultiStageEventState = {
@@ -1831,7 +2001,9 @@ export function resolveMultiStageChoice(
       died: false,
       tone: picked.tone ?? 'neutral',
       outcomeFeedback: stepFeedback,
+      ...(nextNode.onEnterSfx ? { stageEnterSfx: nextNode.onEnterSfx } : {}),
       missedGoodChance,
+      ...(disappointmentKind ? { disappointmentKind } : {}),
       eventTitle: spec.title,
       finalText: interpolatedStepText,
       eventIcon: spec.icon,
@@ -1908,6 +2080,7 @@ export function resolveMultiStageChoice(
     tone: resolvedTone,
     outcomeFeedback: stepFeedback,
     missedGoodChance,
+    ...(disappointmentKind ? { disappointmentKind } : {}),
     eventTitle: spec.title,
     finalText: interpolatedStepText,
     eventIcon: spec.icon,

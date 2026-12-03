@@ -20,6 +20,7 @@ import { formatLocalizedEventText } from '../utils/format';
 import {
   getAppearanceSfxKind,
   playAppearanceSfx,
+  playDisappointedSfx,
   playEncounterAlertSfx,
 } from '../utils/sound';
 import { ActionLogo } from './ActionIcons';
@@ -260,6 +261,24 @@ export const EventModal: React.FC<EventModalProps> = ({
     // Intentionally keyed ONLY to encounterInstanceKey, activeDangerCue & activeAppearanceSfx so lang/currency toggles never replay SFX or re-lock
   }, [encounterInstanceKey, activeDangerCue, activeAppearanceSfx]);
 
+  const activeNodeEnterSfx =
+    multiStageEvent && msSpec
+      ? msSpec.nodes[multiStageEvent.currentNodeId]?.onEnterSfx
+      : undefined;
+  const stageNodeInstanceKey = multiStageEvent
+    ? `msnode:${multiStageEvent.specId}:${multiStageEvent.currentNodeId}:${age}`
+    : null;
+
+  useEffect(() => {
+    if (!stageNodeInstanceKey || !activeNodeEnterSfx || activeNodeEnterSfx === 'none') {
+      return;
+    }
+    if (activeNodeEnterSfx === 'disappointed') {
+      playDisappointedSfx();
+    }
+    // Intentionally keyed ONLY to stageNodeInstanceKey & activeNodeEnterSfx so language/currency toggles never replay SFX
+  }, [stageNodeInstanceKey, activeNodeEnterSfx]);
+
   const handleChoiceClick = (choiceId: string) => {
     if (isDangerLocked) return;
     onChoose(choiceId);
@@ -392,6 +411,25 @@ export const EventModal: React.FC<EventModalProps> = ({
                 {t('eventPreviousUpdateLabel', lang)}
               </div>
               <div>{formatLocalizedEventText(multiStageEvent.lastStepOutcomeText, lang, currency)}</div>
+            </div>
+          )}
+
+          {node.title && (
+            <div
+              data-testid="event-stage-subtitle"
+              className={`mb-2 px-1 text-xs font-extrabold uppercase tracking-wider ${
+                isDarkEvent
+                  ? 'text-red-300'
+                  : eventTone === 'danger'
+                  ? 'text-red-700'
+                  : 'text-slate-600'
+              }`}
+            >
+              {formatLocalizedEventText(
+                interpolateLocalizedText(node.title, multiStageEvent.contextVars),
+                lang,
+                currency
+              )}
             </div>
           )}
 

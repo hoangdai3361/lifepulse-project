@@ -194,7 +194,7 @@ export interface ActionDrawerProps {
   onMeetNew: (kind: 'partner' | 'friend' | 'coworker') => void;
   onAdoptPet: (templateId: string) => void;
   onAskParentMoney: (parentId: string, amountUsd: number) => void;
-  onAskParentRent: (parentId: string, tierId: RentalHousingTierId) => void;
+  onAskParentRent: (parentId: string, tierId: RentalHousingTierId, years?: number) => void;
   // Assets & Housing Rental
   onBuyAsset: (templateId: string) => void;
   onSellAsset: (uid: string) => void;

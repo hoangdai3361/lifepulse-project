@@ -1632,6 +1632,9 @@ export const INTELLIGENCE_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
                 weight: 100,
                 nextNodeId: 'stage_2_skipped',
                 happinessDelta: 2,
+                disappointmentKind: 'missed_chance',
+                feedbackCue: 'disappointed',
+                outcomeSfx: 'disappointed',
                 text: {
                   en: 'An alternate student took your spot on the bus to the national finals.',
                   vi: 'Một học sinh dự bị đã thay thế vị trí của bạn lên xe đi dự vòng chung kết quốc gia.',
@@ -1726,6 +1729,9 @@ export const INTELLIGENCE_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
               {
                 weight: 100,
                 happinessDelta: 1,
+                disappointmentKind: 'missed_chance',
+                feedbackCue: 'disappointed',
+                outcomeSfx: 'disappointed',
                 text: {
                   en: 'You clapped for the winners, though you knew you let a prestigious academic showcase pass by.',
                   vi: 'Bạn vỗ tay chúc mừng đội tuyển dù biết mình vừa bỏ qua một sân khấu học thuật danh giá.',
@@ -2176,6 +2182,9 @@ export const INTELLIGENCE_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
                 nextNodeId: 'stage_2_stayed_loyal',
                 karmaDelta: 6,
                 happinessDelta: 3,
+                disappointmentKind: 'missed_chance',
+                feedbackCue: 'disappointed',
+                outcomeSfx: 'disappointed',
                 text: {
                   en: 'The headhunter leaves their business card with deep respect for your integrity.',
                   vi: 'Chuyên gia săn đầu người để lại danh thiếp với sự nể trọng dành cho chữ tín của bạn.',
@@ -2266,6 +2275,9 @@ export const INTELLIGENCE_MULTI_STAGE_EVENTS: MultiStageEventSpec[] = [
                 cashDelta: 1200,
                 karmaDelta: 4,
                 happinessDelta: 5,
+                disappointmentKind: 'missed_chance',
+                feedbackCue: 'disappointed',
+                outcomeSfx: 'disappointed',
                 text: {
                   en: 'Your loyalty earned deep executive trust and a {usd:1200} recognition bonus.',
                   vi: 'Sự trung thành của bạn được ban lãnh đạo tin tưởng tuyệt đối cùng khoản thưởng {usd:1200}.',

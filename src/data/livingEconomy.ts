@@ -375,12 +375,19 @@ export function getPlayerCarGasMultiplier(life: LifeState): {
   return { ownsCar: true, multiplier: hasLuxury ? 1.8 : 1.0 };
 }
 
+export const MIN_PARENT_RENT_YEARS = 1;
+export const MAX_PARENT_RENT_YEARS = 10;
+
 export function createDefaultHousingState(age = 0): HousingState {
   return {
     activeRentalTierId: null,
     livingWithParents: age <= 18,
     kickedOutByParents: false,
     rentCoveredThisYearByParent: false,
+    parentRentYearsRemaining: 0,
+    parentRentTotalTermYears: 0,
+    parentRentCompletedMultiYearTerms: 0,
+    parentRentSponsorId: null,
     homelessYears: 0,
   };
 }
@@ -539,7 +546,8 @@ export function getBegParentsToStayChance(life: LifeState): number {
 export function getParentRentApprovalChance(
   parent: Person,
   annualRentUsd: number,
-  life: LifeState
+  life: LifeState,
+  years = 1
 ): number {
   if (
     !parent.alive ||
@@ -549,14 +557,27 @@ export function getParentRentApprovalChance(
   ) {
     return 0;
   }
+  const safeYears = Math.max(
+    MIN_PARENT_RENT_YEARS,
+    Math.min(MAX_PARENT_RENT_YEARS, Math.round(Number.isFinite(years) ? years : 1))
+  );
   const income = Math.max(0, parent.annualIncome ?? 0);
   const netWorth = Math.max(0, parent.netWorth ?? 0);
+  const totalCostUsd = annualRentUsd * safeYears;
   const financialCapacity = income * 0.45 + netWorth * 0.12;
 
-  if (annualRentUsd <= 0) return 0;
-  // If rent vastly exceeds what parent can reasonably afford, drop sharply toward 0%
-  if (financialCapacity <= 0 || annualRentUsd > netWorth * 0.35 + income * 0.8) {
-    return 0.02;
+  if (annualRentUsd <= 0 || totalCostUsd <= 0) return 0;
+
+  // Compare both annual burden and full multi-year commitment against parent's total net worth
+  const effectiveWealthPool = Math.max(1, netWorth + income * 0.8);
+  const totalToNetWorthRatio =
+    netWorth > 0 ? totalCostUsd / netWorth : totalCostUsd / Math.max(1, income);
+
+  if (financialCapacity <= 0 || (safeYears === 1 && annualRentUsd > netWorth * 0.35 + income * 0.8)) {
+    return 0.01;
+  }
+  if (safeYears > 1 && totalCostUsd > effectiveWealthPool * 1.15) {
+    return 0.01;
   }
 
   const burdenRatio = annualRentUsd / Math.max(1, financialCapacity);
@@ -570,28 +591,44 @@ export function getParentRentApprovalChance(
   else if (burdenRatio <= 1.8) affordabilityScore = 0.05;
   else affordabilityScore = 0.01;
 
+  // Smooth continuous net-worth ratio factor: the higher totalCostUsd / parent.netWorth, the lower acceptance
+  const netWorthFactor =
+    totalToNetWorthRatio <= 0.005
+      ? 1
+      : 1 / (1 + Math.pow(totalToNetWorthRatio / 0.32, 1.45));
+
+  // Duration reluctance: asking parents to commit for more years strictly reduces acceptance odds
+  const yearsFactor =
+    safeYears === 1 ? 1 : Math.max(0.32, 1 - (safeYears - 1) * 0.068);
+
   const relNorm = Math.max(0, Math.min(100, parent.relationship)) / 100;
-  // Ultra-wealthy/billionaire parents (rent is <= 1% of financial capacity) approve almost always unless relationship is strained
+  // Ultra-wealthy/billionaire parents (tiny fraction of wealth) approve readily on 1-yr asks unless relationship is strained
   const relFactor =
-    burdenRatio <= 0.05
+    burdenRatio <= 0.05 && totalToNetWorthRatio <= 0.05
       ? 0.6 + relNorm * 0.4
       : 0.35 + relNorm * 0.65;
   const isStudent =
     life.education.stage === 'university' || Boolean(life.education.activePostgrad);
-  const studentBonus = isStudent ? 0.14 : 0;
+  const studentBonus = isStudent ? 0.14 * yearsFactor * Math.min(1, netWorthFactor + 0.15) : 0;
   const dynamicAdj =
     life.familyDynamic === 'loving'
-      ? 0.1
+      ? 0.1 * yearsFactor
       : life.familyDynamic === 'divorced'
       ? -0.08
       : life.familyDynamic === 'abusive'
       ? -0.38
       : 0;
 
-  return Math.max(
-    0.01,
-    Math.min(0.99, Number((affordabilityScore * relFactor + studentBonus + dynamicAdj).toFixed(2)))
-  );
+  let rawChance =
+    affordabilityScore * relFactor * netWorthFactor * yearsFactor + studentBonus + dynamicAdj;
+
+  const baseChance = Number(Math.max(0.01, Math.min(0.99, rawChance)).toFixed(2));
+
+  // Repeat-ask penalty: after a multi-year parent rent term finishes, parents are 50% less likely to accept again
+  const hasPriorMultiYearTerm = (life.housing?.parentRentCompletedMultiYearTerms ?? 0) > 0;
+  const finalChance = hasPriorMultiYearTerm ? baseChance * 0.5 : baseChance;
+
+  return Math.max(0.01, Math.min(0.99, Number(finalChance.toFixed(2))));
 }
 
 // ============================================================================

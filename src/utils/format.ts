@@ -913,6 +913,25 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
       }
       return clean;
     })(),
+    schoolBullyTargetAge:
+      typeof life.schoolBullyTargetAge === 'number' &&
+      Number.isFinite(life.schoolBullyTargetAge) &&
+      life.schoolBullyTargetAge >= 7 &&
+      life.schoolBullyTargetAge <= 17
+        ? Math.floor(life.schoolBullyTargetAge)
+        : Math.max(7, Math.min(17, Math.max(Math.floor(life.age) + 1, 12))),
+    hasSeenSchoolBullyEvent: Boolean(life.hasSeenSchoolBullyEvent),
+    biographyEntries: Array.isArray(life.biographyEntries)
+      ? life.biographyEntries.filter(
+          (entry): entry is LocalizedText =>
+            Boolean(
+              entry &&
+                typeof entry === 'object' &&
+                typeof entry.en === 'string' &&
+                typeof entry.vi === 'string'
+            )
+        )
+      : [],
     hasFullRideScholarship: Boolean(
       life.hasFullRideScholarship || life.education?.hasFullRideScholarship
     ),
@@ -957,6 +976,10 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
       gpa: typeof life.education?.gpa === 'number' ? life.education.gpa : 0,
       studentLoan: typeof life.education?.studentLoan === 'number' ? life.education.studentLoan : 0,
       ...(life.education as Partial<LifeState['education']>),
+      disciplinaryWarnings:
+        life.education && typeof life.education.disciplinaryWarnings === 'number'
+          ? Math.max(0, Math.floor(life.education.disciplinaryWarnings))
+          : 0,
       popularity:
         life.education && typeof life.education.popularity === 'number'
           ? life.education.popularity
@@ -1284,16 +1307,47 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
                 : life.age < 23,
             kickedOutByParents: Boolean(life.housing.kickedOutByParents),
             rentCoveredThisYearByParent: Boolean(life.housing.rentCoveredThisYearByParent),
+            parentRentYearsRemaining:
+              typeof life.housing.parentRentYearsRemaining === 'number' &&
+              Number.isFinite(life.housing.parentRentYearsRemaining)
+                ? Math.max(0, Math.round(life.housing.parentRentYearsRemaining))
+                : life.housing.rentCoveredThisYearByParent
+                ? 1
+                : 0,
+            parentRentTotalTermYears:
+              typeof life.housing.parentRentTotalTermYears === 'number' &&
+              Number.isFinite(life.housing.parentRentTotalTermYears)
+                ? Math.max(0, Math.round(life.housing.parentRentTotalTermYears))
+                : life.housing.rentCoveredThisYearByParent
+                ? 1
+                : 0,
+            parentRentCompletedMultiYearTerms:
+              typeof life.housing.parentRentCompletedMultiYearTerms === 'number' &&
+              Number.isFinite(life.housing.parentRentCompletedMultiYearTerms)
+                ? Math.max(0, Math.round(life.housing.parentRentCompletedMultiYearTerms))
+                : 0,
+            parentRentSponsorId:
+              typeof life.housing.parentRentSponsorId === 'string'
+                ? life.housing.parentRentSponsorId
+                : null,
             homelessYears:
               typeof life.housing.homelessYears === 'number'
                 ? Math.max(0, life.housing.homelessYears)
                 : 0,
+            ...(typeof life.housing.rentalLooksCarry === 'number' &&
+            Number.isFinite(life.housing.rentalLooksCarry)
+              ? { rentalLooksCarry: Math.max(0, life.housing.rentalLooksCarry) }
+              : {}),
           }
         : {
             activeRentalTierId: null,
             livingWithParents: life.age < 23,
             kickedOutByParents: false,
             rentCoveredThisYearByParent: false,
+            parentRentYearsRemaining: 0,
+            parentRentTotalTermYears: 0,
+            parentRentCompletedMultiYearTerms: 0,
+            parentRentSponsorId: null,
             homelessYears: 0,
           },
     nepo:

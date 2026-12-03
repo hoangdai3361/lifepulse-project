@@ -1667,7 +1667,7 @@ export const K12_SCHOOL_TIERS: Record<K12SchoolTier, K12TierSpec> = {
     name: { en: 'Elite International Boarding School', vi: 'Trường Nội trú Quốc tế Tinh hoa' },
     description: {
       en: 'High-tuition global prep academy. Wealthy/Elite families sponsor tuition; builds strong GPA, global readiness & elite peer links.',
-      vi: 'Học viện nội trú quốc tế học phí cao (gia đình Giàu/Thượng lưu đài thọ). Nâng mạnh GPA, cơ hội du học & quan hệ tinh hoa.',
+      vi: 'Học viện nội trú quốc tế học phí cao (ba mẹ Giàu/Thượng lưu tài trợ). Nâng mạnh GPA, cơ hội du học & quan hệ tinh hoa.',
     },
     annualTuitionByCountry: { VN: 18000, US: 42000, KR: 28000, JP: 30000, UK: 40000 },
     gpaGainBonus: 0.12,

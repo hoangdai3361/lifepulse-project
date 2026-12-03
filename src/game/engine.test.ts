@@ -25,6 +25,7 @@ import {
   formatEventCurrency,
   formatEventTextCurrency,
   formatLocalizedEventText,
+  normalizeLifeState,
   normalizeSaveData,
   resolveFirstJoinLanguageAndCurrency,
   switchSaveSlot,
@@ -88,20 +89,28 @@ import {
   canBegParentsToStay,
   chooseAge18Homeless,
   createActiveMultiStageEvent,
+  createSchoolGymBullyEvent,
+  DISAPPOINTMENT_POPUP_META,
   FAMILY_LIFE_EVENTS,
   getActiveSchoolBand,
   getBegParentsToStayChance,
+  getDisappointmentPopupMeta,
   getMultiStageEventById,
+  hasHighMartialArtsForBullyEvent,
   isValidAdminCreatorCode,
   LOOKS_WEIGHTS,
+  OPPORTUNITY_EVENTS,
   pickOrdinaryMultiStageEventForAge,
   postponeAge18Exam,
+  resolveDisappointmentKind,
   resolveMultiStageChoice,
   rollRandomFamilyDynamic,
   rollRandomLooks,
   rollRandomSmarts,
   rollRandomStartingOrigin,
+  SCHOOL_GYM_BULLY_EVENT_ID,
   SCHOOL_LIFE_EVENTS,
+  shouldTriggerSchoolGymBullyEvent,
   SMARTS_WEIGHTS,
   getPassiveSmartGpaGain,
   getStudySmartsMultiplier,
@@ -417,6 +426,7 @@ import {
   type ExamSubject,
 } from '../data/entranceExams';
 import { NEPO_RANKS } from '../data/nepo';
+import { t as translateText } from '../data/i18n';
 import { computeNetWorth, determineLifeRibbon, RIBBON_ORDER, RIBBONS } from '../data/ribbons';
 import { COMPANIES_FOR_SALE, STARTUP_SECTORS } from '../data/company';
 import { buildWorldNewsHeadlines } from '../utils/worldNews';
@@ -3085,7 +3095,7 @@ test('Suite A: Rental Housing 6 tiers, country calibration, parent rent support,
   assert.equal(evicted.housing?.activeRentalTierId, null);
   assert.equal(getEffectiveHousingSituation(evicted).situation, 'homeless');
 
-  // Homelessness applies -10 to ALL 4 stats on Age Up; at 0% all 4 stats, 20% annual mortality risk triggers
+  // Homelessness applies -5 Health, -3 Looks, -10 Happiness, -10 Smarts on Age Up; at 0% all 4 stats, 20% annual mortality risk triggers
   const homelessStart: LifeState = {
     ...evicted,
     stats: { health: 40, happiness: 40, smarts: 40, looks: 40 },
@@ -3093,10 +3103,10 @@ test('Suite A: Rental Housing 6 tiers, country calibration, parent rent support,
     assets: [],
   };
   const afterHomelessYear = ageUpOneYear(homelessStart, () => 0.95).life;
-  assert.ok(afterHomelessYear.stats.health <= 30);
+  assert.ok(afterHomelessYear.stats.health <= 35);
   assert.ok(afterHomelessYear.stats.happiness <= 30);
   assert.ok(afterHomelessYear.stats.smarts <= 30);
-  assert.ok(afterHomelessYear.stats.looks <= 30);
+  assert.ok(afterHomelessYear.stats.looks <= 37);
 
   const zeroStatHomeless: LifeState = {
     ...homelessStart,
@@ -3638,7 +3648,7 @@ test('Suite G: End-to-End Regression — Ages 0-5 Null GPAs & Age-6 Tutor, 2-Que
   assert.ok(marriedExpenseLog?.expenseBreakdown);
   assert.equal(marriedExpenseLog!.expenseBreakdown!.spouseRentShareUsd, Math.round(studioRent * 0.5));
 
-  // Homelessness applies -10 to all stats/year and triggers 20% mortality check when stats hit 0%
+  // Homelessness applies -5 Health, -3 Looks, -10 Happiness, -10 Smarts per year and triggers 20% mortality check when stats hit 0%
   const homelessAdult: LifeState = {
     ...adult,
     cash: 0,
@@ -3652,10 +3662,10 @@ test('Suite G: End-to-End Regression — Ages 0-5 Null GPAs & Age-6 Tutor, 2-Que
     },
   };
   const homelessAged = ageUpOneYear(homelessAdult, () => 0.95);
-  assert.ok(homelessAged.life.stats.health <= 40);
+  assert.ok(homelessAged.life.stats.health <= 45);
   assert.ok(homelessAged.life.stats.happiness <= 40);
   assert.ok(homelessAged.life.stats.smarts <= 40);
-  assert.ok(homelessAged.life.stats.looks <= 40);
+  assert.ok(homelessAged.life.stats.looks <= 47);
 
   const zeroStatHomeless: LifeState = {
     ...homelessAdult,
@@ -4382,7 +4392,7 @@ test('Suite I3: Age 18 two-stage milestone pop-up, beg-parents approval scaling,
 test('Suite J1: 26 School & Family multi-stage trees + delayed arcs have complete EN/VI prose, valid graphs, zero hardcoded $, and auto VND conversion', () => {
   const coreSchool = SCHOOL_LIFE_EVENTS.filter((e) => !e.isFollowUpArc);
   const coreFamily = FAMILY_LIFE_EVENTS.filter((e) => !e.isFollowUpArc);
-  assert.equal(coreSchool.length, 13, 'Expected 13 core School Life multi-stage trees');
+  assert.equal(coreSchool.length, 14, 'Expected 14 core School Life multi-stage trees (13 base + 1 mandatory school gym bully event)');
   assert.equal(coreFamily.length, 17, 'Expected 17 core Family Life multi-stage trees (13 base + 4 family-dynamic childhood trees)');
   assert.ok(SCHOOL_LIFE_EVENTS.some((e) => e.id === 'arc_internship_referral' && e.isFollowUpArc));
   assert.ok(FAMILY_LIFE_EVENTS.some((e) => e.id === 'arc_relative_bailout_payback' && e.isFollowUpArc));
@@ -7079,13 +7089,13 @@ test('Suite Z: 95% rental looks nerf with carryover, -10 homeless stat penalty, 
   assert.equal(y10.stats.looks, 57);
   assert.equal(y10.housing?.rentalLooksCarry, 0);
 
-  // 2. Homelessness subtracts exact 10 points per year (not 15) and updates chooseAge18Homeless copy
+  // 2. Homelessness subtracts exact 5 Health, 3 Looks, 10 Happiness, 10 Smarts per year and updates chooseAge18Homeless copy
   const age18Homeless = chooseAge18Homeless({
     ...createNewLife(baseConfig, () => 0.5),
     age: 18,
   });
-  assert.ok(age18Homeless.message.en.includes('10'));
-  assert.ok(age18Homeless.message.vi.includes('10'));
+  assert.ok(age18Homeless.message.en.includes('5 Health, 3 Looks'));
+  assert.ok(age18Homeless.message.vi.includes('5 Sức khỏe, 3 Ngoại hình'));
 
   const homelessTest: LifeState = {
     ...renter,
@@ -7101,10 +7111,10 @@ test('Suite Z: 95% rental looks nerf with carryover, -10 homeless stat penalty, 
     },
   };
   const afterOneHomelessYear = ageUpOneYear(homelessTest, () => 0.95).life;
-  assert.equal(afterOneHomelessYear.stats.health, 45);
+  assert.equal(afterOneHomelessYear.stats.health, 50);
   assert.equal(afterOneHomelessYear.stats.happiness, 45);
   assert.equal(afterOneHomelessYear.stats.smarts, 45);
-  assert.equal(afterOneHomelessYear.stats.looks, 45);
+  assert.equal(afterOneHomelessYear.stats.looks, 52);
 
   // 3. Modeling career requires >= 70% Looks: stays employed at 70%, fired immediately if Looks drops < 70%
   assert.equal(MODEL_CAREER_MIN_LOOKS, 70);
@@ -7141,11 +7151,12 @@ test('Suite Z: 95% rental looks nerf with carryover, -10 homeless stat penalty, 
   assert.ok(botchedSurgery.life.stats.looks < 70);
   assert.equal(botchedSurgery.life.career, null);
 
-  // Aging while homeless dropping Looks from 75% -> 65% terminates modeling job
+  // Aging while homeless dropping Looks by 3 from 71% -> 68% terminates modeling job
   const homelessModel: LifeState = {
     ...modelLife,
     age: 25,
     cash: 0,
+    stats: { ...modelLife.stats, looks: 71 },
     housing: {
       livingWithParents: false,
       kickedOutByParents: true,
@@ -7155,7 +7166,7 @@ test('Suite Z: 95% rental looks nerf with carryover, -10 homeless stat penalty, 
     },
   };
   const agedHomelessModel = ageUpOneYear(homelessModel, () => 0.95).life;
-  assert.equal(agedHomelessModel.stats.looks, 65);
+  assert.equal(agedHomelessModel.stats.looks, 68);
   assert.equal(agedHomelessModel.career, null);
 
   // Legacy/stale model state below 70% is immediately terminated on performJobAction & direct check
@@ -7877,8 +7888,9 @@ test('Suite DD: 3-color Event Visual Tones, Hurt/Disappointed feedback detection
     'leave_kind_note',
     () => 0.5
   );
-  assert.equal(loveLetterSkipRes.outcomeFeedback, 'disappointed');
-  assert.equal(loveLetterSkipRes.missedGoodChance, true);
+  assert.equal(loveLetterSkipRes.outcomeFeedback, 'none');
+  assert.notEqual(loveLetterSkipRes.missedGoodChance, true);
+  assert.equal(loveLetterSkipRes.disappointmentKind, undefined);
   assert.equal(loveLetterSkipRes.completed, true);
 
   const cryptoTrapEvent =
@@ -8648,5 +8660,734 @@ test('Diamond Ring in the Park is classified as an ordinary dilemma and never tr
   const honestReturn = resolveEventChoice(adult, lostRingEv!, 'post_lost_found', () => 0.5);
   assert.equal(honestReturn.missedGoodChance, undefined);
 });
+
+test('Apartment lease stability, housing notices, -5 Health/-3 Looks homeless penalty, multi-year parent rent slider & 50% repeat penalty, and Vietnamese "ba mẹ tài trợ" phrasing', () => {
+  const base = createNewLife({ ...baseConfig, name: 'Lease Tester', countryCode: 'US' }, () => 0.5);
+  const mom = base.relationships.find((p) => p.role === 'mother' && p.alive);
+  assert.ok(mom, 'Expected living mother');
+
+  // 1. Buying real estate while actively renting preserves the apartment lease & lists purchased home as rent_out
+  const rentingRich: LifeState = {
+    ...base,
+    age: 26,
+    cash: 1_500_000,
+    housing: {
+      livingWithParents: false,
+      kickedOutByParents: false,
+      activeRentalTierId: 'two_bed_standard',
+      rentCoveredThisYearByParent: false,
+      homelessYears: 0,
+    },
+  };
+  const buyInvProp = buyAsset(rentingRich, 'studio_apt');
+  assert.equal(buyInvProp.tone, 'positive');
+  assert.equal(buyInvProp.life.housing?.activeRentalTierId, 'two_bed_standard');
+  const boughtHome = buyInvProp.life.assets.find((a) => a.templateId === 'studio_apt');
+  assert.equal(boughtHome?.housingStatus, 'rent_out');
+
+  // Aging up with plenty of cash keeps the lease intact and does NOT emit an eviction popup
+  const agedWithCash = ageUpOneYear(buyInvProp.life, () => 0.95);
+  assert.equal(agedWithCash.life.housing?.activeRentalTierId, 'two_bed_standard');
+  assert.equal(agedWithCash.housingNoticePopup, null);
+
+  // 2. Eviction when truly short on cash ALWAYS emits a visible housingNoticePopup
+  const shortOnCash: LifeState = {
+    ...rentingRich,
+    cash: 100,
+    career: null,
+    assets: [],
+  };
+  const evictedRes = ageUpOneYear(shortOnCash, () => 0.95);
+  assert.equal(evictedRes.life.housing?.activeRentalTierId, null);
+  assert.ok(evictedRes.housingNoticePopup, 'Expected eviction notice popup');
+  assert.equal(evictedRes.housingNoticePopup?.tone, 'negative');
+  assert.equal(evictedRes.housingNoticePopup?.icon, 'homeless');
+
+  // 3. Multi-year parent rent slider: higher years & higher total cost vs parent net worth strictly lower approval odds
+  const adultWithParent: LifeState = {
+    ...base,
+    age: 20,
+    cash: 500,
+    housing: {
+      livingWithParents: false,
+      kickedOutByParents: false,
+      activeRentalTierId: null,
+      rentCoveredThisYearByParent: false,
+      homelessYears: 0,
+      parentRentYearsRemaining: 0,
+      parentRentTotalTermYears: 0,
+      parentRentCompletedMultiYearTerms: 0,
+      parentRentSponsorId: null,
+    },
+    relationships: base.relationships.map((p) =>
+      p.id === mom!.id
+        ? { ...p, alive: true, relationship: 90, annualIncome: 120_000, netWorth: 400_000 }
+        : p
+    ),
+  };
+  const wealthyMom = adultWithParent.relationships.find((p) => p.id === mom!.id)!;
+  const modestMom = { ...wealthyMom, netWorth: 80_000 };
+  const studioAnnual = getAnnualRentUsd('studio_budget', 'US');
+
+  const odds1Yr = getParentRentApprovalChance(wealthyMom, studioAnnual, adultWithParent, 1);
+  const odds5Yr = getParentRentApprovalChance(wealthyMom, studioAnnual, adultWithParent, 5);
+  const odds10Yr = getParentRentApprovalChance(wealthyMom, studioAnnual, adultWithParent, 10);
+  const oddsModest5Yr = getParentRentApprovalChance(modestMom, studioAnnual, adultWithParent, 5);
+
+  assert.ok(odds1Yr > odds5Yr, `Expected 1yr (${odds1Yr}) > 5yr (${odds5Yr})`);
+  assert.ok(odds5Yr > odds10Yr, `Expected 5yr (${odds5Yr}) > 10yr (${odds10Yr})`);
+  assert.ok(odds5Yr > oddsModest5Yr, `Expected wealthier parent (${odds5Yr}) > modest parent (${oddsModest5Yr}) on 5yr ask`);
+
+  // 4. Multi-year approval covers 5 years, notifies upon expiration, increments completed multi-year terms, and cuts repeat acceptance by 50%
+  const ask5Res = askParentForRentMoney(adultWithParent, wealthyMom.id, 'studio_budget', 5, () => 0.01);
+  assert.equal(ask5Res.tone, 'positive');
+  assert.equal(ask5Res.life.housing?.activeRentalTierId, 'studio_budget');
+  assert.equal(ask5Res.life.housing?.rentCoveredThisYearByParent, true);
+  assert.equal(ask5Res.life.housing?.parentRentYearsRemaining, 5);
+  assert.equal(ask5Res.life.housing?.parentRentTotalTermYears, 5);
+  const momAfter5Yr = ask5Res.life.relationships.find((p) => p.id === wealthyMom.id)!;
+  assert.equal(momAfter5Yr.netWorth, 400_000 - studioAnnual * 5);
+
+  let cur = ask5Res.life;
+  // Years 1..4 of coverage: still covered, no expiry popup yet
+  for (let yr = 1; yr <= 4; yr++) {
+    const step = ageUpOneYear(cur, () => 0.95);
+    assert.equal(step.life.housing?.activeRentalTierId, 'studio_budget');
+    assert.equal(step.life.housing?.rentCoveredThisYearByParent, true);
+    assert.equal(step.life.housing?.parentRentYearsRemaining, 5 - yr);
+    assert.equal(step.housingNoticePopup, null);
+    cur = step.life;
+  }
+  // Year 5 of coverage: final year covered, emits notice popup, increments parentRentCompletedMultiYearTerms to 1
+  const year5Step = ageUpOneYear(cur, () => 0.95);
+  assert.equal(year5Step.life.housing?.activeRentalTierId, 'studio_budget');
+  assert.equal(year5Step.life.housing?.rentCoveredThisYearByParent, false);
+  assert.equal(year5Step.life.housing?.parentRentYearsRemaining, 0);
+  assert.equal(year5Step.life.housing?.parentRentCompletedMultiYearTerms, 1);
+  assert.ok(year5Step.housingNoticePopup, 'Expected parent rent expiration popup after 5-year term');
+  assert.equal(year5Step.housingNoticePopup?.icon, 'askRent');
+
+  // Asking parents again after a completed multi-year term has 50% lower acceptance rate
+  const sameWealthParent = { ...wealthyMom };
+  const freshOdds1Yr = getParentRentApprovalChance(sameWealthParent, studioAnnual, adultWithParent, 1);
+  const repeatOdds1Yr = getParentRentApprovalChance(sameWealthParent, studioAnnual, year5Step.life, 1);
+  assert.equal(repeatOdds1Yr, Math.max(0.01, Number((freshOdds1Yr * 0.5).toFixed(2))));
+
+  const repeatAskRes = askParentForRentMoney(year5Step.life, wealthyMom.id, 'studio_budget', 2, () => 0.01);
+  assert.equal(repeatAskRes.tone, 'positive');
+  assert.equal(repeatAskRes.life.housing?.parentRentYearsRemaining, 2);
+
+  // 5. Vietnamese copy uses "tài trợ" / "Ba mẹ tài trợ" and never "đài thọ"
+  const k12BadgeVi = translateText('k12FamilySponsored', 'vi');
+  assert.ok(k12BadgeVi.includes('Ba mẹ tài trợ'));
+  assert.equal(k12BadgeVi.includes('đài thọ'), false);
+  for (const tierSpec of Object.values(K12_SCHOOL_TIERS)) {
+    assert.equal(tierSpec.description.vi.includes('đài thọ'), false);
+    assert.equal(tierSpec.name.vi.includes('đài thọ'), false);
+  }
+});
+
+test('Disappointment popup variants, 24-event audit reclassification, and 8 new Good Chance opportunity events', () => {
+  // 1. Distinct visual metadata, distinct SVG badges, distinct border/surface/animation styles, and exact copy
+  const missedMeta = getDisappointmentPopupMeta('missed_chance');
+  const fumbledMeta = getDisappointmentPopupMeta('fumbled_chance');
+  const scammedMeta = getDisappointmentPopupMeta('scammed');
+
+  assert.equal(missedMeta.icon, 'missed_chance_badge');
+  assert.equal(fumbledMeta.icon, 'fumbled_chance_badge');
+  assert.equal(scammedMeta.icon, 'scammed_badge');
+  assert.equal(new Set([missedMeta.icon, fumbledMeta.icon, scammedMeta.icon]).size, 3);
+  assert.equal(new Set([missedMeta.cardClass, fumbledMeta.cardClass, scammedMeta.cardClass]).size, 3);
+  assert.equal(
+    new Set([missedMeta.animationClass, fumbledMeta.animationClass, scammedMeta.animationClass]).size,
+    3
+  );
+  assert.equal(missedMeta.title.en, 'Missed a Good Chance!');
+  assert.equal(missedMeta.title.vi, 'Bỏ Lỡ Cơ Hội Vàng!');
+  assert.equal(fumbledMeta.title.en, 'You Fumbled It!');
+  assert.equal(fumbledMeta.title.vi, 'Bạn Đã Tự Phá Hỏng Cơ Hội!');
+  assert.ok(fumbledMeta.subtitle.en.includes('Your performance is shit'));
+  assert.ok(fumbledMeta.subtitle.vi.includes('như cứt'));
+  assert.equal(scammedMeta.title.en, 'You Got Scammed!');
+  assert.equal(scammedMeta.title.vi, 'Bạn Đã Bị Lừa!');
+  assert.equal(Object.keys(DISAPPOINTMENT_POPUP_META).length, 3);
+
+  // Shared audio rule: all 3 disappointment popup kinds return 'disappointed' outcome feedback
+  for (const kind of ['missed_chance', 'fumbled_chance', 'scammed'] as const) {
+    assert.equal(
+      detectEventOutcomeFeedback({
+        disappointmentKind: kind,
+        tone: 'negative',
+        text: { en: 'Tough break.', vi: 'Xui quá.' },
+      }),
+      'disappointed'
+    );
+    assert.equal(resolveDisappointmentKind({ disappointmentKind: kind }), kind);
+  }
+
+  // 2. All 14 removed events produce ZERO disappointment popup and ZERO disappointed SFX on their audited paths
+  const baseLife = createNewLife(
+    {
+      ...baseConfig,
+      name: 'Audit Player',
+      gender: 'female',
+      countryCode: 'US',
+      familyBackground: 'middle',
+      familyDynamic: 'loving',
+      stats: { happiness: 80, health: 90, smarts: 95, looks: 95 },
+    },
+    () => 0.5
+  );
+  const adultLife: LifeState = {
+    ...baseLife,
+    age: 26,
+    cash: 25_000,
+    stats: { ...baseLife.stats, health: 90, happiness: 80, smarts: 95, looks: 95 },
+    career: {
+      trackId: 'software',
+      levelIndex: 2,
+      title: { en: 'Software Engineer', vi: 'Kỹ sư Phần mềm' },
+      salary: 95_000,
+      performance: 85,
+      supervisorApproval: 75,
+      yearsInJob: 3,
+      isPartTime: false,
+      retired: false,
+      pension: 0,
+    },
+  };
+
+  // Single-stage removed events (teen_first_crush bad outcome, cultural_tet_interrogation bad outcome)
+  const umbrellaEvent = LIFE_EVENTS.find((e) => e.id === 'teen_first_crush')!;
+  const umbrellaCold = resolveEventChoice(adultLife, umbrellaEvent, 'give_umbrella', () => 0.99);
+  assert.equal(umbrellaCold.disappointmentKind, undefined);
+  assert.notEqual(umbrellaCold.missedGoodChance, true);
+  assert.notEqual(umbrellaCold.outcomeFeedback, 'disappointed');
+
+  const tetEvent = LIFE_EVENTS.find((e) => e.id === 'cultural_tet_interrogation')!;
+  const tetCompare = resolveEventChoice(adultLife, tetEvent, 'flex_career', () => 0.99);
+  assert.equal(tetCompare.disappointmentKind, undefined);
+  assert.notEqual(tetCompare.missedGoodChance, true);
+  assert.notEqual(tetCompare.outcomeFeedback, 'disappointed');
+
+  // Multi-stage removed events (all 12 remaining removed events)
+  const removedMultiStageChecks: Array<{ specId: string; choiceId: string; rng?: () => number }> = [
+    { specId: 'family_vacation_mishap', choiceId: 'cancel_trip_home', rng: () => 0.5 },
+    { specId: 'app_locker_love_letter', choiceId: 'leave_kind_note' },
+    { specId: 'app_courtyard_confession', choiceId: 'decline_kindly' },
+    { specId: 'app_viral_campus_candid', choiceId: 'focus_on_momentum' },
+    { specId: 'app_coworker_coffee_confession', choiceId: 'keep_strict_boundary' },
+    { specId: 'app_charmed_client_spotlight', choiceId: 'keep_client_professional' },
+    { specId: 'school_hs_first_romance', choiceId: 'stay_friends' },
+    { specId: 'family_orphan_rare_adoption', choiceId: 'open_heart_to_couple', rng: () => 0.99 },
+    { specId: 'family_orphan_rare_adoption', choiceId: 'stay_guarded', rng: () => 0.5 },
+    { specId: 'school_hs_student_council', choiceId: 'member_only' },
+    { specId: 'int_school_tutoring_hustle', choiceId: 'focus_own_projects' },
+    { specId: 'school_secondary_olympiad', choiceId: 'skip_olympiad' },
+    { specId: 'int_accelerated_grade_skip', choiceId: 'stay_with_friends' },
+  ];
+
+  for (const check of removedMultiStageChecks) {
+    const spec = getMultiStageEventById(check.specId);
+    assert.ok(spec, `Expected multi-stage event ${check.specId} to exist`);
+    const entryNode = spec.nodes[spec.entryNodeId];
+    const choiceExists = entryNode.choices.some((c) => c.id === check.choiceId);
+    const actualChoiceId = choiceExists ? check.choiceId : entryNode.choices[entryNode.choices.length - 1].id;
+    const active = createActiveMultiStageEvent(spec, adultLife);
+    const res = resolveMultiStageChoice(adultLife, active, actualChoiceId, check.rng ?? (() => 0.5));
+    assert.equal(
+      res.disappointmentKind,
+      undefined,
+      `Removed event ${check.specId} (${actualChoiceId}) must NOT set disappointmentKind`
+    );
+    assert.notEqual(
+      res.missedGoodChance,
+      true,
+      `Removed event ${check.specId} (${actualChoiceId}) must NOT set missedGoodChance`
+    );
+    assert.notEqual(
+      res.outcomeFeedback,
+      'disappointed',
+      `Removed event ${check.specId} (${actualChoiceId}) must NOT trigger disappointed SFX`
+    );
+  }
+
+  // 3. Exact reclassifications: 3 'fumbled_chance', 1 'scammed', and 6 retained 'missed_chance'
+  const viralEvent = LIFE_EVENTS.find((e) => e.id === 'teen_viral_video')!;
+  const viralBomb = resolveEventChoice(adultLife, viralEvent, 'monetize', () => 0.99);
+  assert.equal(viralBomb.disappointmentKind, 'fumbled_chance');
+  assert.notEqual(viralBomb.missedGoodChance, true);
+  assert.equal(viralBomb.outcomeFeedback, 'disappointed');
+
+  const streetEvent = LIFE_EVENTS.find((e) => e.id === 'adult_street_interview')!;
+  const streetBomb = resolveEventChoice(adultLife, streetEvent, 'trivia', () => 0.99);
+  assert.equal(streetBomb.disappointmentKind, 'fumbled_chance');
+  assert.notEqual(streetBomb.missedGoodChance, true);
+  assert.equal(streetBomb.outcomeFeedback, 'disappointed');
+
+  const pianoEvent = LIFE_EVENTS.find((e) => e.id === 'var_piano_busker')!;
+  const pianoBomb = resolveEventChoice(adultLife, pianoEvent, 'play_piece', () => 0.99);
+  assert.equal(pianoBomb.disappointmentKind, 'fumbled_chance');
+  assert.notEqual(pianoBomb.missedGoodChance, true);
+  assert.equal(pianoBomb.outcomeFeedback, 'disappointed');
+
+  const blindDateEvent = LIFE_EVENTS.find((e) => e.id === 'adult_blind_date')!;
+  const mlmScam = resolveEventChoice(adultLife, blindDateEvent, 'go_date', () => 0.99);
+  assert.equal(mlmScam.disappointmentKind, 'scammed');
+  assert.notEqual(mlmScam.missedGoodChance, true);
+  assert.equal(mlmScam.outcomeFeedback, 'disappointed');
+
+  // 6 retained 'missed_chance' triggers
+  const declinedDraft = acceptScoutOffer(
+    adultLife,
+    {
+      id: 'scout-audit-1',
+      sportId: 'football',
+      teamName: { en: 'Metro FC', vi: 'Metro FC' },
+      leagueName: { en: 'Premier League', vi: 'Giải Ngoại hạng' },
+      annualSalaryUsd: 120_000,
+      contractYears: 3,
+      signingBonusUsd: 30_000,
+      source: 'university_draft',
+      leagueTier: 2,
+    },
+    false
+  );
+  assert.equal(declinedDraft.disappointmentKind, 'missed_chance');
+  assert.equal(declinedDraft.missedGoodChance, true);
+  assert.equal(declinedDraft.outcomeFeedback, 'disappointed');
+
+  const declinedTourney = declineTournamentInvitation({
+    ...adultLife,
+    martialArtsProfile: {
+      enrolledDisciplines: {},
+      combatMaxHp: 120,
+      combatAttack: 25,
+      pendingTournamentTier: 'province',
+      pendingInviteTier: 'province',
+      tournamentYearlyTrainedCount: 0,
+      competedThisYear: false,
+      worldTitlesWon: 0,
+      tournamentsWon: 0,
+    },
+  });
+  assert.equal(declinedTourney.disappointmentKind, 'missed_chance');
+  assert.equal(declinedTourney.missedGoodChance, true);
+  assert.equal(declinedTourney.outcomeFeedback, 'disappointed');
+
+  const modelDecline = resolveEventChoice(adultLife, MODEL_SCOUT_EVENT, 'decline_model_scout', () => 0.5);
+  assert.equal(modelDecline.disappointmentKind, 'missed_chance');
+  assert.equal(modelDecline.missedGoodChance, true);
+  assert.equal(modelDecline.outcomeFeedback, 'disappointed');
+
+  const syndicateEvent = LIFE_EVENTS.find((e) => e.id === 'dramatic_office_syndicate')!;
+  const syndicateMissed = resolveEventChoice(adultLife, syndicateEvent, 'skip_pool', () => 0.99);
+  assert.equal(syndicateMissed.disappointmentKind, 'missed_chance');
+  assert.equal(syndicateMissed.missedGoodChance, true);
+  assert.equal(syndicateMissed.outcomeFeedback, 'disappointed');
+
+  const headhunterSpec = getMultiStageEventById('int_rival_headhunter_poach')!;
+  const headhunterRes = resolveMultiStageChoice(
+    adultLife,
+    createActiveMultiStageEvent(headhunterSpec, adultLife),
+    'decline_stay_loyal',
+    () => 0.5
+  );
+  assert.equal(headhunterRes.disappointmentKind, 'missed_chance');
+  assert.equal(headhunterRes.missedGoodChance, true);
+  assert.equal(headhunterRes.outcomeFeedback, 'disappointed');
+
+  const natOlympiadSpec = getMultiStageEventById('int_national_olympiad_spotlight')!;
+  const natOlympiadRes = resolveMultiStageChoice(
+    adultLife,
+    createActiveMultiStageEvent(natOlympiadSpec, adultLife),
+    'skip_olympiad',
+    () => 0.5
+  );
+  assert.equal(natOlympiadRes.disappointmentKind, 'missed_chance');
+  assert.equal(natOlympiadRes.missedGoodChance, true);
+  assert.equal(natOlympiadRes.outcomeFeedback, 'disappointed');
+
+  // 4. All 8 new Good Chance Opportunity Events in src/data/opportunityEvents.ts
+  assert.equal(OPPORTUNITY_EVENTS.length, 8);
+  const SPOILER_REGEX =
+    /\b(high intelligence|high smarts|high looks|high health|high karma|martial arts|smarts check|looks check)\b/i;
+
+  for (const spec of OPPORTUNITY_EVENTS) {
+    assert.ok(
+      ALL_MULTI_STAGE_EVENTS.some((e) => e.id === spec.id),
+      `Opportunity event ${spec.id} must be registered in ALL_MULTI_STAGE_EVENTS`
+    );
+    assert.equal(spec.category, 'opportunity');
+    assert.equal(spec.eventTone, 'good');
+    assert.equal(getEventVisualTone(spec), 'good');
+    assert.equal(isSpecialEncounterCategory(spec.category), false);
+    assert.ok(spec.title.en.trim().length > 0 && spec.title.vi.trim().length > 0);
+    assert.equal(spec.title.vi.includes('$'), false);
+
+    // Verify all nodes, choices, nextNodeId chains, zero stat-spoiler labels, and zero hardcoded $
+    for (const node of Object.values(spec.nodes)) {
+      assert.ok(node.prompt.en.trim().length > 0 && node.prompt.vi.trim().length > 0);
+      assert.equal(node.prompt.en.includes('$'), false, `${spec.id} prompt.en must use {usd:...}`);
+      assert.equal(node.prompt.vi.includes('$'), false, `${spec.id} prompt.vi must use {usd:...}`);
+      for (const ch of node.choices) {
+        assert.ok(ch.label.en.trim().length > 0 && ch.label.vi.trim().length > 0);
+        assert.equal(ch.label.en.includes('$'), false, `${spec.id} choice.en must use {usd:...}`);
+        assert.equal(ch.label.vi.includes('$'), false, `${spec.id} choice.vi must use {usd:...}`);
+        assert.equal(
+          SPOILER_REGEX.test(ch.label.en),
+          false,
+          `Choice ${ch.id} in ${spec.id} must not expose stat spoiler labels`
+        );
+        for (const out of ch.outcomes) {
+          assert.ok(out.text.en.trim().length > 0 && out.text.vi.trim().length > 0);
+          assert.equal(out.text.en.includes('$'), false, `${spec.id} outcome.en must use {usd:...}`);
+          assert.equal(out.text.vi.includes('$'), false, `${spec.id} outcome.vi must use {usd:...}`);
+          if (out.nextNodeId) {
+            assert.ok(spec.nodes[out.nextNodeId], `Broken nextNodeId ${out.nextNodeId} in ${spec.id}`);
+          }
+        }
+      }
+    }
+
+    // Stage 1 decline -> completed with 'missed_chance' & 'disappointed', never touches lastSpecialEncounterAge
+    const testLife: LifeState = {
+      ...adultLife,
+      age: Math.max(spec.minAge, Math.min(spec.maxAge, 28)),
+      cash: 50_000,
+      lastSpecialEncounterAge: 19,
+    };
+    const stage1 = spec.nodes[spec.entryNodeId];
+    const takeChoice = stage1.choices[0];
+    const declineChoice = stage1.choices[1];
+
+    const declinedRes = resolveMultiStageChoice(
+      testLife,
+      createActiveMultiStageEvent(spec, testLife),
+      declineChoice.id,
+      () => 0.5
+    );
+    assert.equal(declinedRes.completed, true, `${spec.id} decline should complete immediately`);
+    assert.equal(declinedRes.disappointmentKind, 'missed_chance');
+    assert.equal(declinedRes.missedGoodChance, true);
+    assert.equal(declinedRes.outcomeFeedback, 'disappointed');
+    assert.equal(declinedRes.life.lastSpecialEncounterAge, 19);
+
+    // Stage 1 take -> Stage 2 bomb -> completed with 'fumbled_chance' & 'disappointed', never touches lastSpecialEncounterAge
+    const stage1Taken = resolveMultiStageChoice(
+      testLife,
+      createActiveMultiStageEvent(spec, testLife),
+      takeChoice.id,
+      () => 0.01
+    );
+    assert.equal(stage1Taken.completed, false);
+    assert.ok(stage1Taken.nextActiveEvent);
+
+    const stage2Node = spec.nodes[stage1Taken.nextActiveEvent!.currentNodeId];
+    const stage2Choice = stage2Node.choices[0];
+    const stage2Bomb = resolveMultiStageChoice(
+      stage1Taken.life,
+      stage1Taken.nextActiveEvent!,
+      stage2Choice.id,
+      () => 0.999
+    );
+    assert.equal(stage2Bomb.completed, true);
+    assert.equal(stage2Bomb.disappointmentKind, 'fumbled_chance');
+    assert.notEqual(stage2Bomb.missedGoodChance, true);
+    assert.equal(stage2Bomb.outcomeFeedback, 'disappointed');
+    assert.equal(stage2Bomb.life.lastSpecialEncounterAge, 19);
+  }
+
+  // VIP Fast-Track Dream Job Interview requires Employed or Graduated
+  const vipSpec = getMultiStageEventById('opp_vip_dream_job_interview')!;
+  const unemployedNonGrad: LifeState = {
+    ...adultLife,
+    age: 24,
+    career: null,
+    education: { ...adultLife.education, stage: 'none', hasDegree: false },
+  };
+  const unemployedGrad: LifeState = {
+    ...unemployedNonGrad,
+    education: { ...unemployedNonGrad.education, stage: 'graduated', hasDegree: true },
+  };
+  assert.equal(isSpecEligibleForLife(vipSpec, unemployedNonGrad), false);
+  assert.equal(isSpecEligibleForLife(vipSpec, unemployedGrad), true);
+  assert.equal(isSpecEligibleForLife(vipSpec, adultLife), true);
+});
+
+test('Screams Behind the School Gym: mandatory 7-17 window, all 3 branches, silent martial arts split, disappointed Stage 2 SFX, permanent biography entries & bilingual integrity', () => {
+  // 1. Mandatory Window (Ages 7-17), persistence fallback, once-per-life guarantee, never touches lastSpecialEncounterAge
+  const rolledAges = new Set<number>();
+  for (let i = 0; i < 60; i++) {
+    const sampleCfg = buildRandomNewLifeConfig(() => (i % 11) / 11);
+    const sampleLife = createNewLife(sampleCfg, () => (i % 11) / 11);
+    assert.ok(
+      typeof sampleLife.schoolBullyTargetAge === 'number' &&
+        sampleLife.schoolBullyTargetAge >= 7 &&
+        sampleLife.schoolBullyTargetAge <= 17,
+      `schoolBullyTargetAge must be in [7, 17], got ${sampleLife.schoolBullyTargetAge}`
+    );
+    assert.equal(sampleLife.hasSeenSchoolBullyEvent, false);
+    rolledAges.add(sampleLife.schoolBullyTargetAge);
+  }
+  assert.ok(rolledAges.size >= 5, 'schoolBullyTargetAge should vary across [7, 17]');
+
+  // Safe persistence fallback when legacy save lacks schoolBullyTargetAge / hasSeenSchoolBullyEvent
+  const legacyRaw = { ...createNewLife(buildRandomNewLifeConfig(() => 0.4), () => 0.4), age: 9 };
+  delete (legacyRaw as Partial<LifeState>).schoolBullyTargetAge;
+  delete (legacyRaw as Partial<LifeState>).hasSeenSchoolBullyEvent;
+  const migratedYoung = normalizeLifeState(legacyRaw)!;
+  assert.equal(migratedYoung.schoolBullyTargetAge, 12);
+  assert.equal(migratedYoung.hasSeenSchoolBullyEvent, false);
+
+  const legacyRawOlder = { ...legacyRaw, age: 15 };
+  const migratedOlder = normalizeLifeState(legacyRawOlder)!;
+  assert.equal(migratedOlder.schoolBullyTargetAge, 16);
+
+  // Full school run from age 0 to 17: fires ONCE at/after schoolBullyTargetAge, never repeats, never touches lastSpecialEncounterAge
+  let schoolRun = createNewLife(
+    { ...buildRandomNewLifeConfig(() => 0.3), familyBackground: 'middle', isMutant: false },
+    () => 0.3
+  );
+  schoolRun = {
+    ...schoolRun,
+    schoolBullyTargetAge: 11,
+    hasSeenSchoolBullyEvent: false,
+    lastSpecialEncounterAge: -99,
+  };
+  let triggerCount = 0;
+  let triggerAge = -1;
+  for (let y = 0; y < 17; y++) {
+    const res = ageUpOneYear(schoolRun, () => 0.5);
+    schoolRun = res.life;
+    if (res.multiStageEvent?.specId === SCHOOL_GYM_BULLY_EVENT_ID) {
+      triggerCount += 1;
+      triggerAge = schoolRun.age;
+      assert.equal(schoolRun.hasSeenSchoolBullyEvent, true);
+      assert.equal(
+        schoolRun.lastSpecialEncounterAge,
+        -99,
+        'Triggering school_gym_bully_event must NOT modify lastSpecialEncounterAge'
+      );
+      // Resolve Branch 1 cleanly
+      const done = resolveMultiStageChoice(schoolRun, res.multiStageEvent, 'walk_away', () => 0.5);
+      schoolRun = done.life;
+      assert.equal(
+        schoolRun.lastSpecialEncounterAge,
+        -99,
+        'Resolving school_gym_bully_event must NOT modify lastSpecialEncounterAge'
+      );
+    }
+  }
+  assert.equal(triggerCount, 1, 'school_gym_bully_event must fire exactly once between ages 7 and 17');
+  assert.equal(triggerAge, 11);
+  assert.equal(shouldTriggerSchoolGymBullyEvent(schoolRun), false);
+
+  // Spec must be excluded from random ordinary pool so it cannot repeat or fire early
+  const spec = getMultiStageEventById(SCHOOL_GYM_BULLY_EVENT_ID)!;
+  assert.ok(spec, 'school_gym_bully_event must exist in ALL_MULTI_STAGE_EVENTS');
+  assert.equal(spec.eventTone, 'danger');
+  assert.equal(spec.icon, 'school_gym_bully_badge');
+  assert.equal(getEventVisualTone(spec), 'danger');
+
+  const baseStudent: LifeState = {
+    ...createNewLife({ ...buildRandomNewLifeConfig(() => 0.5), familyBackground: 'middle', isMutant: false }, () => 0.5),
+    age: 14,
+    cash: 2000,
+    karma: 50,
+    stress: 20,
+    popularity: 50,
+    stats: { happiness: 70, health: 45, smarts: 60, looks: 55 },
+    education: {
+      ...createNewLife(buildRandomNewLifeConfig(() => 0.5), () => 0.5).education,
+      stage: 'elementary',
+      middleSchoolGpa: 3.2,
+      gpa: 80,
+      popularity: 50,
+      disciplinaryWarnings: 0,
+    },
+    lastSpecialEncounterAge: 10,
+  };
+  assert.equal(isSpecEligibleForLife(spec, baseStudent), false);
+
+  // 2A. Branch 1: Walk away -> 1 stage, Karma -6, Happiness -5, Stress +5, zero damage, no disappointed SFX
+  const ev1 = createSchoolGymBullyEvent(baseStudent)!;
+  const b1 = resolveMultiStageChoice(baseStudent, ev1, 'walk_away', () => 0.5);
+  assert.equal(b1.completed, true);
+  assert.equal(b1.life.karma, 44);
+  assert.equal(b1.life.stats.health, 45);
+  assert.equal(b1.life.stats.happiness, 65);
+  assert.equal(b1.life.stress, 25);
+  assert.equal(b1.outcomeFeedback, 'none');
+  assert.equal(b1.disappointmentKind, undefined);
+
+  // 2B. Branch 2: Call the teacher -> Stage 2 Cornered After School -> hurt feedback, no disappointed SFX, capped $40 loss, Popularity drop
+  const poorKid: LifeState = { ...baseStudent, cash: 25, stats: { ...baseStudent.stats, health: 20 } };
+  const ev2 = createSchoolGymBullyEvent(poorKid)!;
+  const b2Stage1 = resolveMultiStageChoice(poorKid, ev2, 'call_teacher', () => 0.5);
+  assert.equal(b2Stage1.completed, false);
+  assert.equal(b2Stage1.nextActiveEvent?.currentNodeId, 'node_cornered_by_bullies');
+  assert.equal(b2Stage1.outcomeFeedback, 'none');
+
+  const b2Stage2Sprint = resolveMultiStageChoice(
+    b2Stage1.life,
+    b2Stage1.nextActiveEvent!,
+    'sprint_past_bullies',
+    () => 0.5
+  );
+  assert.equal(b2Stage2Sprint.completed, true);
+  assert.equal(b2Stage2Sprint.outcomeFeedback, 'ouch');
+  assert.equal(b2Stage2Sprint.disappointmentKind, undefined);
+  assert.equal(b2Stage2Sprint.life.stats.health, 5, 'Branch 2 health loss clamped to min 5');
+  assert.equal(b2Stage2Sprint.life.cash, 0, 'Ruined backpack $40 loss clamped to available cash');
+  assert.equal(b2Stage2Sprint.life.popularity, 35);
+  assert.equal(b2Stage2Sprint.life.education.popularity, 35);
+
+  const b2Stage2Curl = resolveMultiStageChoice(
+    b2Stage1.life,
+    b2Stage1.nextActiveEvent!,
+    'protect_head',
+    () => 0.5
+  );
+  assert.equal(b2Stage2Curl.completed, true);
+  assert.equal(b2Stage2Curl.outcomeFeedback, 'ouch');
+  assert.equal(b2Stage2Curl.disappointmentKind, undefined);
+  assert.equal(b2Stage2Curl.life.stats.health, 5);
+  assert.equal(b2Stage2Curl.life.popularity, 28);
+
+  // 2C. Branch 3A: Intervene with LOW / NO Martial Arts -> Health clamped >= 10, ouch SFX, routes to node_hospital_predator_twist with disappointed onEnterSfx, net Karma -10, hospital bill capped, GPA dip, biography entry
+  assert.equal(hasHighMartialArtsForBullyEvent(baseStudent), false);
+  const lowMaStudent: LifeState = {
+    ...baseStudent,
+    cash: 1500,
+    stats: { ...baseStudent.stats, health: 40 },
+    karma: 50,
+  };
+  const ev3a = createSchoolGymBullyEvent(lowMaStudent)!;
+  const b3aStage1 = resolveMultiStageChoice(lowMaStudent, ev3a, 'intervene_hero', () => 0.5);
+  assert.equal(b3aStage1.completed, false);
+  assert.equal(b3aStage1.life.stats.health, 10, 'Branch 3A Stage 1 health must clamp to min 10');
+  assert.equal(b3aStage1.life.karma, 60);
+  assert.equal(b3aStage1.outcomeFeedback, 'ouch');
+  assert.equal(b3aStage1.nextActiveEvent?.currentNodeId, 'node_hospital_predator_twist');
+  assert.equal(b3aStage1.stageEnterSfx, 'disappointed');
+  assert.equal(spec.nodes.node_hospital_predator_twist.onEnterSfx, 'disappointed');
+
+  const b3aStage2 = resolveMultiStageChoice(
+    b3aStage1.life,
+    b3aStage1.nextActiveEvent!,
+    'stare_hospital_tv',
+    () => 0.5
+  );
+  assert.equal(b3aStage2.completed, true);
+  assert.equal(b3aStage2.life.karma, 40, 'Branch 3A net karma must be -10 (50 + 10 - 20 = 40)');
+  assert.equal(b3aStage2.life.cash, 300, 'Branch 3A deducts $1200 hospital bill');
+  assert.ok(
+    (b3aStage2.life.education.middleSchoolGpa ?? 3.2) < 3.2,
+    'Branch 3A applies slight GPA dip from missing 1 month of classes'
+  );
+  assert.equal(b3aStage2.disappointmentKind, undefined, 'Predator twist does not open Missed/Fumbled banner');
+  const bio3aEn = generateFormalBiography(b3aStage2.life, 'en', 'USD').join(' ');
+  const bio3aVi = generateFormalBiography(b3aStage2.life, 'vi', 'VND').join(' ');
+  assert.ok(
+    bio3aEn.includes('Spent a month in the hospital after fighting off bullies like a hero to save a wanted child predator.')
+  );
+  assert.ok(
+    bio3aVi.includes('Nằm viện một tháng sau khi liều mình đánh đám bắt nạt như người hùng để giải cứu một tên tội phạm xâm hại trẻ em.')
+  );
+
+  // Verify hospital bill never drives kid into negative cash
+  const brokeStudent: LifeState = { ...lowMaStudent, cash: 180 };
+  const brokeS1 = resolveMultiStageChoice(brokeStudent, createSchoolGymBullyEvent(brokeStudent)!, 'intervene_hero', () => 0.5);
+  const brokeS2 = resolveMultiStageChoice(brokeS1.life, brokeS1.nextActiveEvent!, 'stare_hospital_tv', () => 0.5);
+  assert.equal(brokeS2.life.cash, 0);
+
+  // 2D. Branch 3B: Intervene with HIGH Martial Arts -> minimal damage (-5, no ouch), routes to node_martial_hero_predator_twist with disappointed onEnterSfx, net Karma -15, net Popularity -20, $0 hospital cost, disciplinary warning, martial arts biography entry
+  const highMaStudent: LifeState = {
+    ...baseStudent,
+    cash: 1500,
+    karma: 50,
+    popularity: 50,
+    stats: { ...baseStudent.stats, health: 80 },
+    martialArts: {
+      styleId: 'karate',
+      styleName: { en: 'Karate', vi: 'Karate' },
+      beltIndex: 4,
+      tournamentsWon: 1,
+    },
+    martialArtsProfile: {
+      enrolledDisciplines: {
+        karate: { id: 'karate', beltIndex: 4, sessionsTrained: 8, trainedThisYear: true },
+      },
+      combatMaxHp: 185,
+      combatAttack: 30,
+      pendingTournamentTier: null,
+      pendingInviteTier: null,
+      tournamentYearlyTrainedCount: 1,
+      competedThisYear: false,
+      worldTitlesWon: 0,
+      tournamentsWon: 1,
+    },
+  };
+  assert.equal(hasHighMartialArtsForBullyEvent(highMaStudent), true);
+
+  const ev3b = createSchoolGymBullyEvent(highMaStudent)!;
+  const b3bStage1 = resolveMultiStageChoice(highMaStudent, ev3b, 'intervene_hero', () => 0.5);
+  assert.equal(b3bStage1.completed, false);
+  assert.equal(b3bStage1.life.stats.health, 75, 'Branch 3B takes only -5 light scrapes');
+  assert.equal(b3bStage1.outcomeFeedback, 'none', 'Branch 3B Stage 1 has NO hurt-shake ouch SFX');
+  assert.equal(b3bStage1.life.karma, 60);
+  assert.equal(b3bStage1.life.popularity, 65);
+  assert.equal(b3bStage1.life.education.popularity, 65);
+  assert.equal(b3bStage1.nextActiveEvent?.currentNodeId, 'node_martial_hero_predator_twist');
+  assert.equal(b3bStage1.stageEnterSfx, 'disappointed');
+  assert.equal(spec.nodes.node_martial_hero_predator_twist.onEnterSfx, 'disappointed');
+
+  const b3bStage2 = resolveMultiStageChoice(
+    b3bStage1.life,
+    b3bStage1.nextActiveEvent!,
+    'mute_phone_ceiling',
+    () => 0.5
+  );
+  assert.equal(b3bStage2.completed, true);
+  assert.equal(b3bStage2.life.karma, 35, 'Branch 3B net karma must be -15 (50 + 10 - 25 = 35)');
+  assert.equal(b3bStage2.life.popularity, 30, 'Branch 3B net popularity must be -20 (50 + 15 - 35 = 30)');
+  assert.equal(b3bStage2.life.education.popularity, 30);
+  assert.equal(b3bStage2.life.cash, 1500, 'Branch 3B incurs $0 hospital bill');
+  assert.equal(b3bStage2.life.education.disciplinaryWarnings, 1);
+  assert.equal(b3bStage2.disappointmentKind, undefined);
+  const bio3bEn = generateFormalBiography(b3bStage2.life, 'en', 'USD').join(' ');
+  const bio3bVi = generateFormalBiography(b3bStage2.life, 'vi', 'VND').join(' ');
+  assert.ok(
+    bio3bEn.includes('Single-handedly beat up a group of bullies behind the gym to rescue a wanted child predator.')
+  );
+  assert.ok(
+    bio3bVi.includes('Một mình hạ gục cả nhóm bắt nạt sau nhà thể chất để giải cứu một tên tội phạm xâm hại trẻ em.')
+  );
+
+  // 3. Bilingual integrity, zero hardcoded $ in Vietnamese copy, zero stat-spoiler labels on choices
+  const spoilerRegex = /\b(high|low)\s+(martial|smarts|looks|health|karma|intelligence)\b|\(martial arts\)|võ thuật cao/i;
+  for (const node of Object.values(spec.nodes)) {
+    assert.ok(node.prompt.en.trim().length > 0 && node.prompt.vi.trim().length > 0);
+    assert.ok(!node.prompt.vi.includes('$'), `Node ${node.id} VI prompt must not contain hardcoded $`);
+    const formattedPromptVi = formatLocalizedEventText(node.prompt, 'vi', 'VND');
+    assert.ok(!formattedPromptVi.includes('$'), `Formatted VI prompt for ${node.id} must not contain $`);
+
+    for (const ch of node.choices) {
+      assert.ok(ch.label.en.trim().length > 0 && ch.label.vi.trim().length > 0);
+      assert.ok(!ch.label.vi.includes('$'), `Choice ${ch.id} VI label must not contain hardcoded $`);
+      assert.equal(ch.qualificationTag, undefined, `Choice ${ch.id} must have zero stat-spoiler qualificationTag`);
+      assert.ok(!spoilerRegex.test(ch.label.en), `Choice ${ch.id} EN label must not reveal stat checks`);
+      assert.ok(!spoilerRegex.test(ch.label.vi), `Choice ${ch.id} VI label must not reveal stat checks`);
+      for (const out of ch.outcomes) {
+        assert.ok(out.text.en.trim().length > 0 && out.text.vi.trim().length > 0);
+        assert.ok(!out.text.vi.includes('$'), `Outcome in ${ch.id} VI text must not contain hardcoded $`);
+        const formattedOutVi = formatLocalizedEventText(out.text, 'vi', 'VND');
+        assert.ok(!formattedOutVi.includes('$'));
+      }
+    }
+  }
+});
+
 
 

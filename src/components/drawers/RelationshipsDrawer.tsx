@@ -19,6 +19,8 @@ import {
   getAnnualRentUsd,
   getMurderMethodCostUsd,
   getParentRentApprovalChance,
+  MAX_PARENT_RENT_YEARS,
+  MIN_PARENT_RENT_YEARS,
   RENTAL_HOUSING_TIERS,
 } from '../../game/engine';
 import type { Person, RentalHousingTierId } from '../../types';
@@ -75,6 +77,9 @@ export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
   const [matchError, setMatchError] = useState<string | null>(null);
   const [askMoneyParent, setAskMoneyParent] = useState<Person | null>(null);
   const [askRentParent, setAskRentParent] = useState<Person | null>(null);
+  const [askRentYears, setAskRentYears] = useState<number>(1);
+  const hasPriorMultiYearRentSupport =
+    (life.housing?.parentRentCompletedMultiYearTerms ?? 0) > 0;
 
   const retSpec = getCountryRetirementSpec(life.countryCode);
   const estatePreview = calculateEstateTaxPreview(life);
@@ -326,7 +331,10 @@ export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
               <SocialActionBtn
                 icon="askRent"
                 label={t('askParentRentBtn', lang)}
-                onClick={() => setAskRentParent(selectedPerson)}
+                onClick={() => {
+                  setAskRentYears(1);
+                  setAskRentParent(selectedPerson);
+                }}
               />
             )}
             {selectedPerson.role === 'friend' &&
@@ -547,36 +555,94 @@ export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
         )}
 
         {askRentParent && (
-          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5">
+          <div
+            className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 space-y-2.5"
+            data-testid="rel-ask-parent-rent-panel"
+          >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <ActionLogo name="askRent" size={28} />
-                <div>
-                  <div className="text-xs font-extrabold text-amber-950">
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-amber-950 truncate">
                     {t('askParentRentTitle', lang)} · {askRentParent.name}
                   </div>
                   <div className="text-[10px] text-amber-800">
-                    {t('askParentRentHint', lang)}
+                    {t('parentNetWorthShortLabel', lang)}:{' '}
+                    <span className="font-mono-nums font-bold">
+                      {formatCurrency(
+                        askRentParent.netWorth ?? 0,
+                        lang === 'vi' || currency === 'VND' ? 'VND' : currency,
+                        lang
+                      )}
+                    </span>
                   </div>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setAskRentParent(null)}
+                onClick={() => {
+                  setAskRentParent(null);
+                  setAskRentYears(1);
+                }}
                 className="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-1"
               >
                 ✕
               </button>
             </div>
+
+            {hasPriorMultiYearRentSupport && (
+              <div className="inline-block px-2 py-0.5 rounded bg-rose-100 border border-rose-300 text-[10px] font-extrabold text-rose-800">
+                {t('parentRentRepeatPenaltyBadge', lang)}
+              </div>
+            )}
+
+            <div className="rounded-xl bg-white border border-amber-200 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-slate-700">
+                  {t('parentRentYearsLabel', lang)}
+                </span>
+                <span
+                  data-testid="rel-parent-rent-years-value"
+                  className="font-mono-nums font-extrabold text-amber-900"
+                >
+                  {askRentYears}{' '}
+                  {askRentYears === 1
+                    ? t('parentRentYearsUnit', lang)
+                    : t('parentRentYearsPluralUnit', lang)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={MIN_PARENT_RENT_YEARS}
+                max={MAX_PARENT_RENT_YEARS}
+                step={1}
+                value={askRentYears}
+                data-testid="rel-parent-rent-years-slider"
+                onChange={(e) => setAskRentYears(Number(e.target.value))}
+                className="w-full accent-amber-600 cursor-pointer"
+              />
+              <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono-nums">
+                <span>
+                  {MIN_PARENT_RENT_YEARS} {t('parentRentYearsUnit', lang)}
+                </span>
+                <span>{t('askParentRentHint', lang)}</span>
+                <span>
+                  {MAX_PARENT_RENT_YEARS} {t('parentRentYearsPluralUnit', lang)}
+                </span>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               {RENTAL_HOUSING_TIERS.map((tier) => {
                 const rentUsd = getAnnualRentUsd(tier.id, life.countryCode);
+                const totalCostUsd = rentUsd * askRentYears;
                 const oddsPct = Math.round(
-                  getParentRentApprovalChance(askRentParent, rentUsd, life) * 100
+                  getParentRentApprovalChance(askRentParent, rentUsd, life, askRentYears) * 100
                 );
                 const alreadyAsked = Boolean(
                   life.actedThisYear[`askRent_${askRentParent.id}`]
                 );
+                const displayCur = lang === 'vi' || currency === 'VND' ? 'VND' : currency;
                 return (
                   <div
                     key={tier.id}
@@ -589,9 +655,10 @@ export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
                           {l(tier.name, lang)}
                         </div>
                         <div className="text-[10px] font-mono-nums text-slate-600">
-                          {formatCurrency(rentUsd, lang === 'vi' || currency === 'VND' ? 'VND' : currency, lang)}
-                          {t('perYearShort', lang)} · {t('approvalOddsLabel', lang)}:{' '}
+                          {formatCurrency(totalCostUsd, displayCur, lang)} ({askRentYears}
+                          {lang === 'vi' ? 'n' : 'y'}) · {t('approvalOddsLabel', lang)}:{' '}
                           <span
+                            data-testid={`rel-rent-odds-${tier.id}`}
                             className={
                               oddsPct >= 55
                                 ? 'text-emerald-700 font-bold'
@@ -609,8 +676,9 @@ export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
                       type="button"
                       disabled={alreadyAsked}
                       onClick={() => {
-                        onAskParentRent(askRentParent.id, tier.id);
+                        onAskParentRent(askRentParent.id, tier.id, askRentYears);
                         setAskRentParent(null);
+                        setAskRentYears(1);
                       }}
                       className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shrink-0 disabled:opacity-40"
                     >

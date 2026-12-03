@@ -84,6 +84,7 @@ export interface ActionResultPopup {
   tone: LogEntry['tone'];
   deltas: FloatingStatPill[];
   missedGoodChance?: boolean;
+  disappointmentKind?: DisappointmentPopupKind;
   hideActionOutcomeLabel?: boolean;
 }
 
@@ -430,7 +431,15 @@ export type ActionIconName =
   | 'tutoringHustle'
   | 'scamTrap'
   | 'everydayBlunder'
-  | 'headhunterPoach';
+  | 'headhunterPoach'
+  | 'missed_chance_badge'
+  | 'fumbled_chance_badge'
+  | 'scammed_badge'
+  | 'opportunityEquity'
+  | 'fleaMarketTreasure'
+  | 'liveAuditionSpotlight'
+  | 'vipElevatorPitch'
+  | 'school_gym_bully_badge';
 
 export type FamilyDynamicType =
   | 'loving'
@@ -442,6 +451,8 @@ export type FamilyDynamicType =
 export type EventVisualTone = 'danger' | 'good' | 'ordinary';
 
 export type EventOutcomeFeedbackKind = 'ouch' | 'disappointed' | 'none';
+
+export type DisappointmentPopupKind = 'missed_chance' | 'fumbled_chance' | 'scammed';
 
 export type RelationshipRole =
   | 'mother'
@@ -642,6 +653,7 @@ export interface EducationState {
   secondaryMajorKind?: 'minor' | 'double' | null;
   academicProbation?: boolean;
   cheatWarnings?: number;
+  disciplinaryWarnings?: number;
   expelledFromUni?: boolean;
   exchangeCountryCode?: string | null;
   exchangeCompleted?: boolean;
@@ -1221,6 +1233,10 @@ export interface HousingState {
   livingWithParents: boolean;
   kickedOutByParents: boolean;
   rentCoveredThisYearByParent: boolean;
+  parentRentYearsRemaining?: number;
+  parentRentTotalTermYears?: number;
+  parentRentCompletedMultiYearTerms?: number;
+  parentRentSponsorId?: string | null;
   homelessYears: number;
   rentalLooksCarry?: number;
 }
@@ -1286,6 +1302,7 @@ export interface EventOutcome {
     fleeCountry?: boolean;
   };
   feedbackCue?: EventOutcomeFeedbackKind;
+  disappointmentKind?: DisappointmentPopupKind;
 }
 
 export interface EventChoice {
@@ -1431,6 +1448,11 @@ export interface MultiStageEventOutcome {
   sellHauntedDiscountPct?: number;
   feedbackCue?: EventOutcomeFeedbackKind;
   outcomeSfx?: EventOutcomeFeedbackKind;
+  disappointmentKind?: DisappointmentPopupKind;
+  condition?: 'high_martial_arts_bully' | 'low_martial_arts_bully';
+  minHealthFloor?: number;
+  biographyEntry?: LocalizedText;
+  disciplinaryWarning?: boolean;
   skipGrade?: boolean;
   salaryRaisePct?: number;
   cashDelta?: number;
@@ -1456,6 +1478,8 @@ export interface MultiStageEventChoice {
 export interface MultiStageEventNode {
   id: string;
   stageNumber: number;
+  title?: LocalizedText;
+  onEnterSfx?: EventOutcomeFeedbackKind;
   prompt: LocalizedText;
   choices: MultiStageEventChoice[];
 }
@@ -1475,6 +1499,7 @@ export type MultiStageEventCategory =
   | 'family_life'
   | 'appearance'
   | 'intelligence'
+  | 'opportunity'
   | 'legacy_upgraded';
 
 export type Age18ModalStage =
@@ -1500,6 +1525,7 @@ export interface MultiStageEventSpec {
   totalStages: number;
   entryNodeId: string;
   isFollowUpArc?: boolean;
+  excludeFromRandomPool?: boolean;
   requiredSchoolBand?: SchoolLifeBand;
   requiresFamilyDynamic?: FamilyDynamicType | FamilyDynamicType[];
   requiresLivingParent?: boolean;
@@ -1511,6 +1537,7 @@ export interface MultiStageEventSpec {
   requiresPropertyOrRental?: boolean;
   requiresRenting?: boolean;
   requiresEmployed?: boolean;
+  requiresEmployedOrGraduated?: boolean;
   requiresPartnerOrSpouse?: boolean;
   requiresChildInSchool?: boolean;
   requiresLuxuryVehicle?: boolean;
@@ -1990,6 +2017,9 @@ export interface LifeState {
   lastIntelligenceEventAge?: number;
   lastIntelligenceAmbientAge?: number;
   intelligenceRecentIds?: Record<string, number>;
+  schoolBullyTargetAge?: number;
+  hasSeenSchoolBullyEvent?: boolean;
+  biographyEntries?: LocalizedText[];
   hasFullRideScholarship?: boolean;
   skippedGradesCount?: number;
   // Corporate Credibility & Bankruptcy Carryover

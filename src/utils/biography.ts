@@ -128,7 +128,13 @@ export function generateFormalBiography(
         : ''
     }`;
 
-    return [p1, p2, p3];
+    const customVi = Array.isArray(life.biographyEntries)
+      ? life.biographyEntries
+          .map((e) => (typeof e?.vi === 'string' ? e.vi.trim() : ''))
+          .filter((s) => s.length > 0)
+      : [];
+
+    return [p1, p2, p3, ...customVi];
   }
 
   const p1 = `${life.name} was born in ${cityName}, ${countryName} into ${bgEn}.${
@@ -187,7 +193,13 @@ export function generateFormalBiography(
       : ''
   }`;
 
-  return [p1, p2, p3];
+  const customEn = Array.isArray(life.biographyEntries)
+    ? life.biographyEntries
+        .map((e) => (typeof e?.en === 'string' ? e.en.trim() : ''))
+        .filter((s) => s.length > 0)
+    : [];
+
+  return [p1, p2, p3, ...customEn];
 }
 
 export function generateTombstoneFallbackBiography(

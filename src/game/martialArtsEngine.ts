@@ -23,6 +23,7 @@ import type {
   MartialArtsProfile,
   MartialDisciplineId,
   TournamentTierId,
+  DisappointmentPopupKind,
 } from '../types';
 import { clampStat, getYearlyActionCount, makeId, withIncrementedYearlyAction } from '../utils/format';
 
@@ -33,6 +34,7 @@ export interface MartialActionResult {
   sound: 'positive' | 'negative' | 'click';
   outcomeFeedback?: EventOutcomeFeedbackKind;
   missedGoodChance?: boolean;
+  disappointmentKind?: DisappointmentPopupKind;
   title?: LocalizedText;
   cashDeltaUsd?: number;
   promotedBeltLabel?: LocalizedText;
@@ -175,6 +177,33 @@ export function getPrimaryDisciplineForVisuals(life: LifeState): MartialDiscipli
     return a.id === 'vovinam' ? -1 : b.id === 'vovinam' ? 1 : 0;
   });
   return enrolled[0].id;
+}
+
+/**
+ * Silent martial arts mastery check for the "Screams Behind the School Gym" intervention branch.
+ * Returns true when the player has achieved strong martial arts training (roughly top 40% of progression):
+ * - Belt index >= 3 (e.g. Brown/Black/Red/Pro/Yellow-Vovinam/Master/Grandmaster) in any enrolled discipline
+ *   or legacy `life.martialArts`, OR
+ * - Combat Attack rating >= 25 (roughly 6+ trained sessions + upper belt promotions), OR
+ * - At least 1 martial arts tournament victory.
+ */
+export function hasHighMartialArtsForBullyEvent(life: LifeState): boolean {
+  const profile = ensureMartialArtsProfile(life);
+  const enrolled = Object.values(profile.enrolledDisciplines).filter(
+    (d): d is EnrolledDisciplineState => Boolean(d)
+  );
+  const maxProfileBelt = enrolled.reduce((max, d) => Math.max(max, d.beltIndex), -1);
+  const legacyBelt =
+    life.martialArts && typeof life.martialArts.beltIndex === 'number'
+      ? life.martialArts.beltIndex
+      : -1;
+  const highestBelt = Math.max(maxProfileBelt, legacyBelt);
+  if (highestBelt >= 3) return true;
+  if (profile.combatAttack >= 25) return true;
+  if ((profile.tournamentsWon ?? 0) >= 1 || (life.martialArts?.tournamentsWon ?? 0) >= 1) {
+    return true;
+  }
+  return false;
 }
 
 function syncLegacyMartialArtsSummary(
@@ -679,6 +708,7 @@ export function declineTournamentInvitation(life: LifeState): MartialActionResul
     sound: 'click',
     outcomeFeedback: 'disappointed',
     missedGoodChance: true,
+    disappointmentKind: 'missed_chance',
     title: declinedName,
   };
 }

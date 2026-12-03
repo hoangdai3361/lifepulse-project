@@ -1,9 +1,12 @@
-import React from 'react';
-import { l, t } from '../data/i18n';
+import React, { useState } from 'react';
+import { l, ROLE_LABELS, t } from '../data/i18n';
 import {
   canBegParentsToStay,
   getAnnualRentUsd,
   getBegParentsToStayChance,
+  getParentRentApprovalChance,
+  MAX_PARENT_RENT_YEARS,
+  MIN_PARENT_RENT_YEARS,
   RENTAL_HOUSING_TIERS,
 } from '../data/livingEconomy';
 import type {
@@ -28,6 +31,7 @@ interface Age18MilestoneModalProps {
   onOpenRentPicker: () => void;
   onBackFromRentPicker: () => void;
   onRentApartment: (tierId: RentalHousingTierId) => void;
+  onAskParentRent?: (parentId: string, tierId: RentalHousingTierId, years: number) => void;
   onOpenFullHousingMarket: () => void;
   onChooseHomeless: () => void;
   onBegParents: () => void;
@@ -69,12 +73,20 @@ export const Age18MilestoneModal: React.FC<Age18MilestoneModalProps> = ({
   onOpenRentPicker,
   onBackFromRentPicker,
   onRentApartment,
+  onAskParentRent,
   onOpenFullHousingMarket,
   onChooseHomeless,
   onBegParents,
   onStayOwnedHome,
   onAcceptKickedOutHomeless,
 }) => {
+  const [parentSupportTier, setParentSupportTier] = useState<RentalHousingTierId | null>(null);
+  const [parentSupportYears, setParentSupportYears] = useState<number>(1);
+  const aliveParents = life.relationships.filter(
+    (p) => (p.role === 'mother' || p.role === 'father') && p.alive
+  );
+  const hasPriorMultiYearRentSupport =
+    (life.housing?.parentRentCompletedMultiYearTerms ?? 0) > 0;
   const begEligibility = canBegParentsToStay(life);
   const begChancePct = Math.round(getBegParentsToStayChance(life) * 100);
   const examName = COUNTRY_EXAM_NAMES[life.countryCode] ?? COUNTRY_EXAM_NAMES.US;
@@ -199,38 +211,149 @@ export const Age18MilestoneModal: React.FC<Age18MilestoneModalProps> = ({
             {RENTAL_HOUSING_TIERS.map((tier) => {
               const annualRentUsd = getAnnualRentUsd(tier.id, life.countryCode);
               const affordable = life.cash >= annualRentUsd;
+              const isParentPanelOpen = parentSupportTier === tier.id;
               return (
                 <div
                   key={tier.id}
-                  className={`rounded-2xl border p-3 flex items-center justify-between gap-2.5 ${
-                    affordable
+                  className={`rounded-2xl border p-3 space-y-2 ${
+                    affordable || aliveParents.length > 0
                       ? 'border-slate-200 bg-white'
                       : 'border-slate-100 bg-slate-50 opacity-70'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ActionLogo name={tier.icon} size={36} />
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-slate-900 truncate">
-                        {l(tier.name, lang)}
-                      </div>
-                      <div className="text-[11px] font-mono-nums font-bold text-emerald-700">
-                        {formatEventCurrency(annualRentUsd, lang, currency)}
-                        {t('perYearShort', lang)}
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ActionLogo name={tier.icon} size={36} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">
+                          {l(tier.name, lang)}
+                        </div>
+                        <div className="text-[11px] font-mono-nums font-bold text-emerald-700">
+                          {formatEventCurrency(annualRentUsd, lang, currency)}
+                          {t('perYearShort', lang)}
+                        </div>
                       </div>
                     </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!affordable}
+                        data-testid={`age18-rent-tier-${tier.id}`}
+                        onClick={() => onRentApartment(tier.id)}
+                        className="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+                      >
+                        {affordable
+                          ? t('age18SignLeaseNowBtn', lang)
+                          : t('age18NotEnoughCashShort', lang)}
+                      </button>
+                      {onAskParentRent && aliveParents.length > 0 && (
+                        <button
+                          type="button"
+                          data-testid={`age18-ask-parent-rent-${tier.id}`}
+                          onClick={() => {
+                            if (isParentPanelOpen) {
+                              setParentSupportTier(null);
+                            } else {
+                              setParentSupportYears(1);
+                              setParentSupportTier(tier.id);
+                            }
+                          }}
+                          className="px-2 py-1.5 rounded-xl text-[11px] font-extrabold bg-amber-100 border border-amber-300 text-amber-950 hover:bg-amber-200 transition-colors"
+                        >
+                          {t('askParentRentBtn', lang)}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={!affordable}
-                    data-testid={`age18-rent-tier-${tier.id}`}
-                    onClick={() => onRentApartment(tier.id)}
-                    className="shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
-                  >
-                    {affordable
-                      ? t('age18SignLeaseNowBtn', lang)
-                      : t('age18NotEnoughCashShort', lang)}
-                  </button>
+
+                  {isParentPanelOpen && onAskParentRent && aliveParents.length > 0 && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 space-y-2">
+                      {hasPriorMultiYearRentSupport && (
+                        <span className="inline-block px-2 py-0.5 rounded bg-rose-100 border border-rose-300 text-[10px] font-extrabold text-rose-800">
+                          {t('parentRentRepeatPenaltyBadge', lang)}
+                        </span>
+                      )}
+                      <div className="rounded-lg bg-white border border-amber-200 p-2 space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-slate-700">
+                            {t('parentRentYearsLabel', lang)}
+                          </span>
+                          <span className="font-mono-nums font-extrabold text-amber-900">
+                            {parentSupportYears}{' '}
+                            {parentSupportYears === 1
+                              ? t('parentRentYearsUnit', lang)
+                              : t('parentRentYearsPluralUnit', lang)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={MIN_PARENT_RENT_YEARS}
+                          max={MAX_PARENT_RENT_YEARS}
+                          step={1}
+                          value={parentSupportYears}
+                          data-testid="age18-parent-rent-years-slider"
+                          onChange={(e) => setParentSupportYears(Number(e.target.value))}
+                          className="w-full accent-amber-600 cursor-pointer"
+                        />
+                        <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono-nums">
+                          <span>
+                            {MIN_PARENT_RENT_YEARS} {t('parentRentYearsUnit', lang)}
+                          </span>
+                          <span className="font-bold text-emerald-700">
+                            {t('parentRentTotalCostLabel', lang)}:{' '}
+                            {formatEventCurrency(annualRentUsd * parentSupportYears, lang, currency)}
+                          </span>
+                          <span>
+                            {MAX_PARENT_RENT_YEARS} {t('parentRentYearsPluralUnit', lang)}
+                          </span>
+                        </div>
+                      </div>
+                      {aliveParents.map((parent) => {
+                        const oddsPct = Math.round(
+                          getParentRentApprovalChance(
+                            parent,
+                            annualRentUsd,
+                            life,
+                            parentSupportYears
+                          ) * 100
+                        );
+                        const asked = Boolean(life.actedThisYear[`askRent_${parent.id}`]);
+                        return (
+                          <div
+                            key={parent.id}
+                            className="flex items-center justify-between gap-2 bg-white rounded-lg border border-amber-200 px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0 text-[11px]">
+                              <div>
+                                <span className="font-bold text-slate-900">{parent.name}</span>{' '}
+                                <span className="text-slate-500">
+                                  ({l(ROLE_LABELS[parent.role], lang)})
+                                </span>{' '}
+                                <span className="font-mono-nums font-bold text-emerald-700">
+                                  · {oddsPct}%
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-slate-500 font-mono-nums">
+                                {t('parentNetWorthShortLabel', lang)}:{' '}
+                                {formatEventCurrency(parent.netWorth ?? 0, lang, currency)}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={asked}
+                              onClick={() => {
+                                onAskParentRent(parent.id, tier.id, parentSupportYears);
+                                setParentSupportTier(null);
+                              }}
+                              className="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[10px] font-bold hover:bg-amber-700 disabled:opacity-40 shrink-0"
+                            >
+                              {t('sendRentRequestBtn', lang)}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}

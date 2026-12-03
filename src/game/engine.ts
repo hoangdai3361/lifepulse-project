@@ -53,6 +53,8 @@ import {
   getEffectiveHousingSituation,
   getParentRentApprovalChance,
   getRentalHousingTier,
+  MAX_PARENT_RENT_YEARS,
+  MIN_PARENT_RENT_YEARS,
 } from '../data/livingEconomy';
 import type {
   ActionIconName,
@@ -64,6 +66,7 @@ import type {
   CorporateBankruptcySummary,
   CorporateDilemmaEvent,
   CorporateFiscalReport,
+  DisappointmentPopupKind,
   EmployeePayTier,
   EventChoice,
   EventOutcomeFeedbackKind,
@@ -130,12 +133,16 @@ import {
   APPEARANCE_EVENTS,
   buildCountryContextVars,
   createActiveMultiStageEvent,
+  createSchoolGymBullyEvent,
   detectEventOutcomeFeedback,
+  DISAPPOINTMENT_POPUP_META,
   FAMILY_LIFE_EVENTS,
   getActiveSchoolBand,
+  getDisappointmentPopupMeta,
   getEventVisualTone,
   getInjuryTreatmentCostUsd,
   getMultiStageEventById,
+  hasHighMartialArtsForBullyEvent,
   hasLivingParentForEvents,
   isMissedGoodChanceOutcome,
   getMultiStageEventTriggerProbability,
@@ -143,11 +150,15 @@ import {
   interpolateLocalizedText,
   isMiddleClassOrBelowHousehold,
   isSpecialEncounterCategory,
+  OPPORTUNITY_EVENTS,
   pickMultiStageEventForAge,
   pickOrdinaryMultiStageEventForAge,
   pickSpecialEncounterForAge,
+  resolveDisappointmentKind,
   resolveMultiStageChoice,
+  SCHOOL_GYM_BULLY_EVENT_ID,
   SCHOOL_LIFE_EVENTS,
+  shouldTriggerSchoolGymBullyEvent,
   SPECIAL_ENCOUNTER_CATEGORIES,
   tickMedicalInjuriesAndCurses,
   treatMedicalInjury,
@@ -614,6 +625,7 @@ export interface ActionResult {
   title?: LocalizedText;
   outcomeFeedback?: EventOutcomeFeedbackKind;
   missedGoodChance?: boolean;
+  disappointmentKind?: DisappointmentPopupKind;
 }
 
 export interface AgeUpResult {
@@ -636,6 +648,7 @@ export interface AgeUpResult {
   pendingHallOfFame?: HallOfFameInduction | null;
   pendingMartialInviteTier?: TournamentTierId | null;
   appearanceComplimentPopup?: ActionResultPopup | null;
+  housingNoticePopup?: ActionResultPopup | null;
   outcomeFeedback?: EventOutcomeFeedbackKind;
 }
 
@@ -644,24 +657,35 @@ export {
   APPEARANCE_EVENTS,
   canBegParentsToStay,
   createActiveMultiStageEvent,
+  createSchoolGymBullyEvent,
   detectEventOutcomeFeedback,
+  DISAPPOINTMENT_POPUP_META,
   enforceModelAppearanceRequirement,
   FAMILY_LIFE_EVENTS,
   getActiveSchoolBand,
   getBegParentsToStayChance,
+  getDisappointmentPopupMeta,
   getEventVisualTone,
   getInjuryTreatmentCostUsd,
   getMultiStageEventById,
   getSpecialEncounterTriggerProbability,
+  hasHighMartialArtsForBullyEvent,
   hasLivingParentForEvents,
   isMiddleClassOrBelowHousehold,
+  isMissedGoodChanceOutcome,
   isSpecialEncounterCategory,
+  MAX_PARENT_RENT_YEARS,
+  MIN_PARENT_RENT_YEARS,
   MODEL_CAREER_MIN_LOOKS,
+  OPPORTUNITY_EVENTS,
   pickMultiStageEventForAge,
   pickOrdinaryMultiStageEventForAge,
   pickSpecialEncounterForAge,
+  resolveDisappointmentKind,
   resolveMultiStageChoice,
+  SCHOOL_GYM_BULLY_EVENT_ID,
   SCHOOL_LIFE_EVENTS,
+  shouldTriggerSchoolGymBullyEvent,
   SPECIAL_ENCOUNTER_CATEGORIES,
   tickMedicalInjuriesAndCurses,
   treatMedicalInjury,
@@ -1561,6 +1585,9 @@ export function createNewLife(config: NewLifeConfig, rng = Math.random): LifeSta
     poltergeistCurseYears: 0,
     lastSpecialEncounterAge: -99,
     lastMultiStageEventAge: -99,
+    schoolBullyTargetAge: 7 + Math.floor(rng() * 11),
+    hasSeenSchoolBullyEvent: false,
+    biographyEntries: [],
     history: [
       {
         age: 0,
@@ -1733,7 +1760,15 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
   const prevHousing = life.housing
     ? { ...life.housing }
     : createDefaultHousingState(life.age);
-  const rentCoveredThisYear = Boolean(prevHousing.rentCoveredThisYearByParent);
+  const prevParentRentYears =
+    typeof prevHousing.parentRentYearsRemaining === 'number' &&
+    prevHousing.parentRentYearsRemaining > 0
+      ? Math.round(prevHousing.parentRentYearsRemaining)
+      : prevHousing.rentCoveredThisYearByParent
+      ? 1
+      : 0;
+  const rentCoveredThisYear = prevParentRentYears > 0;
+  let housingNoticePopup: ActionResultPopup | null = null;
 
   let next: LifeState = {
     ...life,
@@ -1747,7 +1782,8 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     stats: { ...life.stats },
     housing: {
       ...prevHousing,
-      rentCoveredThisYearByParent: false,
+      parentRentYearsRemaining: prevParentRentYears,
+      rentCoveredThisYearByParent: rentCoveredThisYear,
     },
     education: {
       ...life.education,
@@ -2976,50 +3012,110 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     spouseRentShareUsd = Math.min(halfRent, spouseCapacity);
   }
 
-  // Rental affordability check, eviction & tier perks
+  // Rental affordability check, parent multi-year rent countdown, eviction notice & tier perks
   if (housingInfo.situation === 'rented' && next.housing?.activeRentalTierId && !inPrisonThisYear) {
+    const activeTier = getRentalHousingTier(next.housing.activeRentalTierId);
+    const tierNameEn = activeTier?.name.en ?? housingInfo.label.en;
+    const tierNameVi = activeTier?.name.vi ?? housingInfo.label.vi;
     const playerRentDue = Math.max(0, housingInfo.annualRentUsd - spouseRentShareUsd);
     const projectedPreRentCash =
       next.cash +
       (netIncomeUsd + spouseNetIncomeUsd + pensionIncomeUsd + royaltyIncomeUsd - expTick.cashDelta);
-    if (!rentCoveredThisYear && projectedPreRentCash < playerRentDue) {
-      next.housing.activeRentalTierId = null;
+    const effectiveAvailableCash = Math.max(next.cash, projectedPreRentCash);
+
+    if (rentCoveredThisYear) {
+      const nextRemaining = Math.max(0, prevParentRentYears - 1);
+      const originalTermYears =
+        prevHousing.parentRentTotalTermYears && prevHousing.parentRentTotalTermYears > 0
+          ? prevHousing.parentRentTotalTermYears
+          : prevParentRentYears;
+      const completedMultiYearTerm = nextRemaining === 0 && originalTermYears >= 2;
+      next.housing = {
+        ...next.housing,
+        parentRentYearsRemaining: nextRemaining,
+        rentCoveredThisYearByParent: nextRemaining > 0,
+        parentRentTotalTermYears: nextRemaining > 0 ? originalTermYears : 0,
+        parentRentSponsorId: nextRemaining > 0 ? (prevHousing.parentRentSponsorId ?? null) : null,
+        parentRentCompletedMultiYearTerms:
+          (prevHousing.parentRentCompletedMultiYearTerms ?? 0) + (completedMultiYearTerm ? 1 : 0),
+      };
+      if (nextRemaining === 0) {
+        const expiryMsg: LocalizedText = completedMultiYearTerm
+          ? {
+              en: `Your parents' ${originalTermYears}-year rent support for ${tierNameEn} has finished after covering this year. Starting next year you will pay {usd:${housingInfo.annualRentUsd}}/yr yourself, or you can ask your parents again (acceptance rate is now 50% lower).`,
+              vi: `Gói ba mẹ tài trợ ${originalTermYears} năm tiền thuê cho ${tierNameVi} đã kết thúc sau năm nay. Từ năm tới bạn sẽ tự trả {usd:${housingInfo.annualRentUsd}}/năm, hoặc xin ba mẹ hỗ trợ lại (tỷ lệ đồng ý giảm 50%).`,
+            }
+          : {
+              en: `Your parents' rent support for ${tierNameEn} has finished after covering this year. Starting next year you will pay {usd:${housingInfo.annualRentUsd}}/yr yourself, or you can ask them again in Assets → Housing Rental.`,
+              vi: `Gói ba mẹ tài trợ tiền thuê cho ${tierNameVi} đã kết thúc sau năm nay. Từ năm tới bạn sẽ tự trả {usd:${housingInfo.annualRentUsd}}/năm, hoặc xin ba mẹ hỗ trợ lại tại mục Tài sản → Thuê nhà.`,
+            };
+        pushLog(expiryMsg, 'neutral', { icon: 'askRent' });
+        housingNoticePopup = {
+          id: makeId('pop'),
+          title: {
+            en: 'Parent Rent Support Ended',
+            vi: 'Hết Thời Hạn Ba Mẹ Tài Trợ Tiền Thuê',
+          },
+          narrative: expiryMsg,
+          tone: 'neutral',
+          icon: 'askRent',
+          deltas: [],
+          hideActionOutcomeLabel: true,
+        };
+      }
+    }
+
+    if (!rentCoveredThisYear && effectiveAvailableCash < playerRentDue) {
+      next.housing = {
+        ...next.housing,
+        activeRentalTierId: null,
+        rentCoveredThisYearByParent: false,
+        parentRentYearsRemaining: 0,
+        parentRentTotalTermYears: 0,
+        parentRentSponsorId: null,
+      };
       spouseRentShareUsd = 0;
-      pushLog(
-        {
-          en: 'Unable to cover your annual rental lease. You were evicted and are currently homeless.',
-          vi: 'Không đủ tài chính thanh toán tiền thuê nhà hàng năm. Hợp đồng thuê đã bị chấm dứt và bạn hiện đang vô gia cư.',
+      const evictionMsg: LocalizedText = {
+        en: `Your lease for ${tierNameEn} ended because your available cash was below the {usd:${playerRentDue}} annual rent due. You are now homeless until you rent or buy a home.`,
+        vi: `Hợp đồng thuê ${tierNameVi} đã bị chấm dứt do tiền khả dụng không đủ thanh toán tiền thuê năm {usd:${playerRentDue}}. Bạn hiện đang vô gia cư cho tới khi thuê hoặc mua nhà mới.`,
+      };
+      pushLog(evictionMsg, 'negative', { icon: 'homeless' });
+      housingNoticePopup = {
+        id: makeId('pop'),
+        title: {
+          en: 'Lease Ended — Evicted',
+          vi: 'Chấm Dứt Hợp Đồng Thuê Nhà',
         },
-        'negative',
-        { icon: 'homeless' }
-      );
+        narrative: evictionMsg,
+        tone: 'negative',
+        icon: 'homeless',
+        deltas: [],
+        hideActionOutcomeLabel: true,
+      };
       housingInfo = getEffectiveHousingSituation(next);
-    } else {
-      const rentalTier = getRentalHousingTier(next.housing.activeRentalTierId);
-      if (rentalTier) {
-        if (rentalTier.happinessBonus > 0) {
-          next.stats.happiness = clampStat(next.stats.happiness + rentalTier.happinessBonus);
+    } else if (activeTier) {
+      if (activeTier.happinessBonus > 0) {
+        next.stats.happiness = clampStat(next.stats.happiness + activeTier.happinessBonus);
+      }
+      if (activeTier.looksBonus > 0) {
+        const carrySum = (next.housing.rentalLooksCarry ?? 0) + activeTier.looksBonus;
+        const wholeLooksGain = Math.floor(carrySum + 1e-9);
+        const remainder = Math.max(0, Number((carrySum - wholeLooksGain).toFixed(4)));
+        if (wholeLooksGain > 0) {
+          next.stats.looks = clampStat(next.stats.looks + wholeLooksGain);
         }
-        if (rentalTier.looksBonus > 0) {
-          const carrySum = (next.housing.rentalLooksCarry ?? 0) + rentalTier.looksBonus;
-          const wholeLooksGain = Math.floor(carrySum + 1e-9);
-          const remainder = Math.max(0, Number((carrySum - wholeLooksGain).toFixed(4)));
-          if (wholeLooksGain > 0) {
-            next.stats.looks = clampStat(next.stats.looks + wholeLooksGain);
-          }
-          next.housing = {
-            ...next.housing,
-            rentalLooksCarry: remainder,
-          };
-        }
-        if (rentalTier.stressRelief > 0) {
-          next.stress = clampStat((next.stress ?? 15) - rentalTier.stressRelief);
-        }
+        next.housing = {
+          ...next.housing,
+          rentalLooksCarry: remainder,
+        };
+      }
+      if (activeTier.stressRelief > 0) {
+        next.stress = clampStat((next.stress ?? 15) - activeTier.stressRelief);
       }
     }
   }
 
-  // Homelessness penalties after age 18 (-10 to all 4 core attributes per year; hidden 20% mortality roll when all 4 hit 0%)
+  // Homelessness penalties after age 18 (-5 Health, -3 Looks, -10 Happiness & Smarts per year; hidden 20% mortality roll when all 4 hit 0%)
   let survivedHomelessZeroRoll = false;
   let homelessFatal = false;
   if (
@@ -3032,14 +3128,14 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       ...(next.housing ?? createDefaultHousingState(age)),
       homelessYears: (next.housing?.homelessYears ?? 0) + 1,
     };
-    next.stats.health = clampStat(next.stats.health - 10);
+    next.stats.health = clampStat(next.stats.health - 5);
     next.stats.happiness = clampStat(next.stats.happiness - 10);
     next.stats.smarts = clampStat(next.stats.smarts - 10);
-    next.stats.looks = clampStat(next.stats.looks - 10);
+    next.stats.looks = clampStat(next.stats.looks - 3);
     pushLog(
       {
-        en: 'You are homeless! Rent or buy a house, otherwise your Health, Happiness, Smarts, and Looks will decrease by 10 points every year.',
-        vi: 'Bạn đang vô gia cư! Hãy thuê nhà hoặc mua nhà nếu không các chỉ số Sức khỏe, Hạnh phúc, Trí tuệ và Ngoại hình sẽ giảm 10 điểm mỗi năm.',
+        en: 'You are homeless! Rent or buy a house, otherwise every year you lose 5 Health, 3 Looks, 10 Happiness, and 10 Smarts.',
+        vi: 'Bạn đang vô gia cư! Hãy thuê nhà hoặc mua nhà nếu không mỗi năm bạn sẽ giảm 5 Sức khỏe, 3 Ngoại hình, 10 Hạnh phúc và 10 Trí tuệ.',
       },
       'negative',
       { icon: 'homeless' }
@@ -3645,8 +3741,25 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
   const blockedByMandatoryMilestone =
     triggerAge18Milestone || triggerKickedOutByParents || triggerMutantAwakening;
 
+  // Mandatory once-per-life school-years event ("Screams Behind the School Gym", Ages 7–17):
+  // Fires with priority ahead of ordinary random events once age >= schoolBullyTargetAge,
+  // marks hasSeenSchoolBullyEvent immediately, and NEVER modifies lastSpecialEncounterAge.
+  if (
+    !chosenMultiStageEvent &&
+    !blockedByMandatoryMilestone &&
+    !inPrisonThisYear &&
+    !next.godhood?.active &&
+    shouldTriggerSchoolGymBullyEvent(next)
+  ) {
+    const bullyEvent = createSchoolGymBullyEvent(next);
+    if (bullyEvent) {
+      chosenMultiStageEvent = bullyEvent;
+      next.hasSeenSchoolBullyEvent = true;
+    }
+  }
+
   if (chosenMultiStageEvent || blockedByMandatoryMilestone) {
-    // Scheduled follow-up arc or mandatory milestone popup takes priority (no random double pop-up)
+    // Scheduled follow-up arc, mandatory school bully event, or mandatory milestone popup takes priority
   } else if (next.isMutant && !inPrisonThisYear && !next.godhood?.active) {
     if (
       next.mutant?.awakened &&
@@ -3906,6 +4019,7 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     pendingHallOfFame: sportsSocialTick.pendingHallOfFame,
     pendingMartialInviteTier: martialYearTick.inviteTier,
     appearanceComplimentPopup,
+    housingNoticePopup,
     outcomeFeedback: ageUpOutcomeFeedback,
   };
 }
@@ -4134,6 +4248,7 @@ export function resolveEventChoice(
 
   const outcomeFeedback = detectEventOutcomeFeedback({
     feedbackCue: picked.feedbackCue,
+    disappointmentKind: picked.disappointmentKind,
     eventTone: resolvedEventTone,
     choiceId: choice.id,
     choiceLabel: choice.label,
@@ -4145,7 +4260,8 @@ export function resolveEventChoice(
     died: !next.alive,
   });
 
-  const missedGoodChance = isMissedGoodChanceOutcome({
+  const disappointmentKind = resolveDisappointmentKind({
+    disappointmentKind: picked.disappointmentKind,
     eventTone: resolvedEventTone,
     outcomeFeedback,
     choiceId: choice.id,
@@ -4155,6 +4271,7 @@ export function resolveEventChoice(
     cashDelta: picked.effects.cash,
     happinessDelta: picked.effects.happiness,
   });
+  const missedGoodChance = disappointmentKind === 'missed_chance';
 
   return {
     life: next,
@@ -4163,7 +4280,14 @@ export function resolveEventChoice(
     tone,
     sound: !next.alive ? 'death' : tone === 'positive' ? 'positive' : 'negative',
     outcomeFeedback,
-    ...(missedGoodChance ? { missedGoodChance: true, title: event.title, icon: event.icon } : {}),
+    ...(disappointmentKind
+      ? {
+          disappointmentKind,
+          ...(missedGoodChance ? { missedGoodChance: true } : {}),
+          title: event.title,
+          icon: event.icon,
+        }
+      : {}),
   };
 }
 
@@ -6655,6 +6779,8 @@ export function buyAsset(life: LifeState, templateId: string): ActionResult {
     looks: tmpl.looksBonus,
   });
 
+  const hasActiveRentalLease = Boolean(life.housing?.activeRentalTierId);
+
   next.assets = [
     ...next.assets,
     {
@@ -6671,7 +6797,7 @@ export function buyAsset(life: LifeState, templateId: string): ActionResult {
       ...(tmpl.category === 'realestate'
         ? {
             countryCode: life.countryCode,
-            housingStatus: 'live_in' as const,
+            housingStatus: (hasActiveRentalLease ? 'rent_out' : 'live_in') as 'live_in' | 'rent_out',
             renovationCount: 0,
             rentYieldPct: tmpl.annualRentYieldPct ?? 0.048,
             haunted:
@@ -6684,21 +6810,33 @@ export function buyAsset(life: LifeState, templateId: string): ActionResult {
     },
   ];
 
-  // Buying a residence automatically moves you in and cancels any active rental lease
-  if (tmpl.category === 'realestate') {
+  // If the player is not currently renting, move into the newly purchased residence;
+  // if they already have an active apartment lease, keep it intact so buying investment property never silently cancels their lease!
+  if (tmpl.category === 'realestate' && !hasActiveRentalLease) {
     next.housing = {
       ...(next.housing ?? createDefaultHousingState(life.age)),
       activeRentalTierId: null,
       livingWithParents: false,
       rentCoveredThisYearByParent: false,
+      parentRentYearsRemaining: 0,
+      parentRentTotalTermYears: 0,
+      parentRentSponsorId: null,
     };
   }
 
   const discountNoteEn = priceMult < 1 ? ' (35% Recession Bargain!)' : '';
   const discountNoteVi = priceMult < 1 ? ' (Bắt đáy Suy thoái -35%!)' : '';
+  const leasePreservedNoteEn =
+    tmpl.category === 'realestate' && hasActiveRentalLease
+      ? ' Listed for rent so your current apartment lease stays active (tap "Move In & Live Here" in Housing Rental anytime).'
+      : '';
+  const leasePreservedNoteVi =
+    tmpl.category === 'realestate' && hasActiveRentalLease
+      ? ' Đã đặt ở chế độ Cho thuê để giữ nguyên hợp đồng căn hộ hiện tại (bạn có thể chọn "Dọn vào ở ngay" trong mục Thuê nhà bất cứ lúc nào).'
+      : '';
   const msg: LocalizedText = {
-    en: `Purchased ${tmpl.name.en}${discountNoteEn}!`,
-    vi: `Chúc mừng bạn vừa sở hữu ${tmpl.name.vi}${discountNoteVi}!`,
+    en: `Purchased ${tmpl.name.en}${discountNoteEn}!${leasePreservedNoteEn}`,
+    vi: `Chúc mừng bạn vừa sở hữu ${tmpl.name.vi}${discountNoteVi}!${leasePreservedNoteVi}`,
   };
   return {
     life: appendLog(next, msg, 'milestone', undefined, { icon: tmpl.icon }),
@@ -6734,6 +6872,9 @@ export function moveIntoOwnedHouse(life: LifeState, uid: string): ActionResult {
       activeRentalTierId: null,
       livingWithParents: false,
       rentCoveredThisYearByParent: false,
+      parentRentYearsRemaining: 0,
+      parentRentTotalTermYears: 0,
+      parentRentSponsorId: null,
     },
   };
 
@@ -6779,10 +6920,16 @@ export function togglePropertyHousing(life: LifeState, uid: string): ActionResul
       a.uid === uid ? { ...a, housingStatus: 'rent_out' as const } : a
     ),
   };
-  const msg: LocalizedText = {
-    en: `Listed ${target.name.en} for rent—it will generate annual rental income!`,
-    vi: `Đã chuyển ${target.name.vi} sang trạng thái Cho thuê—sẽ sinh lời mỗi năm!`,
-  };
+  const nowHomeless = getEffectiveHousingSituation(next).situation === 'homeless';
+  const msg: LocalizedText = nowHomeless
+    ? {
+        en: `Listed ${target.name.en} for rent—it will generate annual rental income! Heads up: you now have no active residence, so rent or move into another home before aging up.`,
+        vi: `Đã chuyển ${target.name.vi} sang trạng thái Cho thuê—sẽ sinh lời mỗi năm! Lưu ý: bạn hiện chưa có nơi ở cố định, hãy thuê nhà hoặc dọn vào căn nhà khác trước khi sang năm mới.`,
+      }
+    : {
+        en: `Listed ${target.name.en} for rent—it will generate annual rental income!`,
+        vi: `Đã chuyển ${target.name.vi} sang trạng thái Cho thuê—sẽ sinh lời mỗi năm!`,
+      };
   return {
     life: appendLog(next, msg, 'positive', undefined, { icon: 'rentToggle' }),
     deltas: [],
@@ -6866,11 +7013,18 @@ export function sellAsset(life: LifeState, uid: string): ActionResult {
   const proceeds = isRealEstate ? Math.round(asset.currentValue * 0.94) : asset.currentValue;
   const { next, deltas } = applyStatDelta(life, { cash: proceeds });
   next.assets = next.assets.filter((a) => a.uid !== uid);
+  const nowHomeless =
+    isRealEstate && getEffectiveHousingSituation(next).situation === 'homeless';
   const msg: LocalizedText = isRealEstate
-    ? {
-        en: `Sold ${asset.name.en} after a 6% broker & closing fee.`,
-        vi: `Bạn đã bán ${asset.name.vi} (đã trừ 6% phí môi giới & sang tên).`,
-      }
+    ? nowHomeless
+      ? {
+          en: `Sold ${asset.name.en} after a 6% broker & closing fee. Heads up: you now have no active residence—rent or buy a home before aging up.`,
+          vi: `Bạn đã bán ${asset.name.vi} (đã trừ 6% phí môi giới & sang tên). Lưu ý: bạn hiện chưa có nơi ở cố định — hãy thuê hoặc mua nhà mới trước khi sang năm mới.`,
+        }
+      : {
+          en: `Sold ${asset.name.en} after a 6% broker & closing fee.`,
+          vi: `Bạn đã bán ${asset.name.vi} (đã trừ 6% phí môi giới & sang tên).`,
+        }
     : {
         en: `Sold ${asset.name.en} at market value.`,
         vi: `Bạn đã bán ${asset.name.vi} theo giá thị trường.`,
@@ -8312,6 +8466,9 @@ export function rentHousingTier(
     activeRentalTierId: tierId,
     livingWithParents: false,
     rentCoveredThisYearByParent: false,
+    parentRentYearsRemaining: 0,
+    parentRentTotalTermYears: 0,
+    parentRentSponsorId: null,
   };
 
   const escapingAbusiveHome =
@@ -8388,6 +8545,9 @@ export function endHousingLease(life: LifeState): ActionResult {
       ...prevHousing,
       activeRentalTierId: null,
       rentCoveredThisYearByParent: false,
+      parentRentYearsRemaining: 0,
+      parentRentTotalTermYears: 0,
+      parentRentSponsorId: null,
     },
   };
   return {
@@ -8485,11 +8645,15 @@ export function chooseAge18Homeless(life: LifeState): ActionResult {
       ...prevHousing,
       livingWithParents: false,
       activeRentalTierId: null,
+      rentCoveredThisYearByParent: false,
+      parentRentYearsRemaining: 0,
+      parentRentTotalTermYears: 0,
+      parentRentSponsorId: null,
     },
   };
   const msg: LocalizedText = {
-    en: 'You left home without arranging housing and are now homeless. Rent or buy a home soon—otherwise Health, Happiness, Smarts, and Looks drop by 10 every year.',
-    vi: 'Bạn rời nhà mà chưa thu xếp chỗ ở và hiện đang vô gia cư. Hãy sớm thuê hoặc mua nhà — nếu không Sức khỏe, Hạnh phúc, Trí tuệ và Ngoại hình sẽ giảm 10 điểm mỗi năm.',
+    en: 'You left home without arranging housing and are now homeless. Rent or buy a home soon—otherwise you lose 5 Health, 3 Looks, 10 Happiness, and 10 Smarts every year.',
+    vi: 'Bạn rời nhà mà chưa thu xếp chỗ ở và hiện đang vô gia cư. Hãy sớm thuê hoặc mua nhà — nếu không bạn sẽ giảm 5 Sức khỏe, 3 Ngoại hình, 10 Hạnh phúc và 10 Trí tuệ mỗi năm.',
   };
   return {
     life: appendLog(next, msg, 'negative', undefined, { icon: 'homeless' }),
@@ -8594,8 +8758,16 @@ export function askParentForRentMoney(
   life: LifeState,
   parentId: string,
   tierId: RentalHousingTierId,
-  rng = Math.random
+  yearsOrRng: number | (() => number) = 1,
+  maybeRng?: () => number
 ): ActionResult {
+  const requestedYearsRaw = typeof yearsOrRng === 'number' ? yearsOrRng : 1;
+  const rng = typeof yearsOrRng === 'function' ? yearsOrRng : (maybeRng ?? Math.random);
+  const years = Math.max(
+    MIN_PARENT_RENT_YEARS,
+    Math.min(MAX_PARENT_RENT_YEARS, Math.round(Number.isFinite(requestedYearsRaw) ? requestedYearsRaw : 1))
+  );
+
   if (life.age < 18) {
     return {
       life,
@@ -8653,7 +8825,8 @@ export function askParentForRentMoney(
   }
 
   const annualRent = getAnnualRentUsd(tierId, life.countryCode);
-  const approvalChance = getParentRentApprovalChance(parent, annualRent, life);
+  const totalRentCost = annualRent * years;
+  const approvalChance = getParentRentApprovalChance(parent, annualRent, life, years);
   const approved = rng() < approvalChance;
 
   const acted = { ...life.actedThisYear, [flagKey]: true };
@@ -8663,8 +8836,8 @@ export function askParentForRentMoney(
       p.id === parent.id
         ? {
             ...p,
-            relationship: clampStat(p.relationship - 2),
-            netWorth: Math.max(0, (p.netWorth ?? 0) - annualRent),
+            relationship: clampStat(p.relationship - (years >= 5 ? 3 : 2)),
+            netWorth: Math.max(0, (p.netWorth ?? 0) - totalRentCost),
           }
         : p
     );
@@ -8673,11 +8846,20 @@ export function askParentForRentMoney(
       activeRentalTierId: tierId,
       livingWithParents: false,
       rentCoveredThisYearByParent: true,
+      parentRentYearsRemaining: years,
+      parentRentTotalTermYears: years,
+      parentRentSponsorId: parent.id,
     };
-    const msg: LocalizedText = {
-      en: `${parentLabel.en} agreed to cover your annual rent for ${tier.name.en} this year.`,
-      vi: `${parentLabel.vi} đồng ý chi trả toàn bộ tiền thuê năm nay cho ${tier.name.vi}.`,
-    };
+    const msg: LocalizedText =
+      years === 1
+        ? {
+            en: `${parentLabel.en} agreed to cover your rent for ${tier.name.en} for 1 year ({usd:${totalRentCost}} total).`,
+            vi: `${parentLabel.vi} đồng ý tài trợ tiền thuê cho ${tier.name.vi} trong 1 năm (tổng {usd:${totalRentCost}}).`,
+          }
+        : {
+            en: `${parentLabel.en} agreed to cover your rent for ${tier.name.en} for ${years} years ({usd:${totalRentCost}} total).`,
+            vi: `${parentLabel.vi} đồng ý tài trợ tiền thuê cho ${tier.name.vi} trong ${years} năm (tổng {usd:${totalRentCost}}).`,
+          };
     const next: LifeState = {
       ...life,
       actedThisYear: acted,
@@ -8691,14 +8873,14 @@ export function askParentForRentMoney(
     return {
       life: appendLog(next, msg, 'positive', undefined, {
         icon: 'askRent',
-        amountUsd: annualRent,
+        amountUsd: totalRentCost,
       }),
       deltas: [{ id: makeId('d'), stat: 'happiness', delta: 4 }],
       message: msg,
       tone: 'positive',
       sound: 'positive',
       icon: 'askRent',
-      title: { en: 'Rent Covered by Parents', vi: 'Gia Đình Hỗ Trợ Tiền Thuê Nhà' },
+      title: { en: 'Rent Covered by Parents', vi: 'Ba Mẹ Tài Trợ Tiền Thuê Nhà' },
     };
   }
 
@@ -8709,22 +8891,24 @@ export function askParentForRentMoney(
   const parentNetWorth = Math.max(0, parent.netWorth ?? 0);
   const parentFinancialCapacity = parentIncome * 0.45 + parentNetWorth * 0.12;
   const parentCanEasilyAfford =
-    parentNetWorth >= annualRent * 5 || parentFinancialCapacity >= annualRent * 1.5;
+    parentNetWorth >= totalRentCost * 3 && parentFinancialCapacity >= annualRent * 1.5;
+  const durationLabelEn = years === 1 ? '1 year' : `${years} years`;
+  const durationLabelVi = `${years} năm`;
 
   const declineMsg: LocalizedText =
     parent.relationship < 40
       ? {
-          en: `${parentLabel.en} declined to pay for ${tier.name.en} due to your strained relationship.`,
-          vi: `${parentLabel.vi} từ chối chi trả cho ${tier.name.vi} do mối quan hệ giữa hai người đang căng thẳng.`,
+          en: `${parentLabel.en} declined to pay ${durationLabelEn} of rent ({usd:${totalRentCost}}) for ${tier.name.en} due to your strained relationship.`,
+          vi: `${parentLabel.vi} từ chối tài trợ ${durationLabelVi} tiền thuê ({usd:${totalRentCost}}) cho ${tier.name.vi} do mối quan hệ giữa hai người đang căng thẳng.`,
         }
       : parentCanEasilyAfford
       ? {
-          en: `${parentLabel.en} declined to pay for ${tier.name.en}, insisting you learn to cover your own living expenses independently.`,
-          vi: `${parentLabel.vi} từ chối chi trả cho ${tier.name.vi} vì muốn bạn tự lập và tự quản lý chi phí sinh hoạt của mình.`,
+          en: `${parentLabel.en} declined to commit to ${durationLabelEn} of rent ({usd:${totalRentCost}}) for ${tier.name.en}, insisting you learn to cover your own living expenses independently.`,
+          vi: `${parentLabel.vi} từ chối cam kết tài trợ ${durationLabelVi} tiền thuê ({usd:${totalRentCost}}) cho ${tier.name.vi} vì muốn bạn tự lập và tự quản lý chi phí sinh hoạt của mình.`,
         }
       : {
-          en: `${parentLabel.en} declined to pay for ${tier.name.en}, citing household budget limits.`,
-          vi: `${parentLabel.vi} từ chối chi trả cho ${tier.name.vi} do vượt quá khả năng ngân sách gia đình.`,
+          en: `${parentLabel.en} declined to pay ${durationLabelEn} of rent ({usd:${totalRentCost}}) for ${tier.name.en}, citing household budget and net worth limits.`,
+          vi: `${parentLabel.vi} từ chối tài trợ ${durationLabelVi} tiền thuê ({usd:${totalRentCost}}) cho ${tier.name.vi} do tổng chi phí quá lớn so với tài sản gia đình.`,
         };
   const next: LifeState = {
     ...life,
@@ -8738,7 +8922,7 @@ export function askParentForRentMoney(
     tone: 'negative',
     sound: 'negative',
     icon: 'askRent',
-    title: { en: 'Rent Request Declined', vi: 'Yêu Cầu Hỗ Trợ Bị Từ Chối' },
+    title: { en: 'Rent Request Declined', vi: 'Yêu Cầu Tài Trợ Bị Từ Chối' },
   };
 }
 

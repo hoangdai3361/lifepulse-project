@@ -4245,37 +4245,41 @@ function renderBadge(name: ActionIconName): React.ReactNode {
       );
 
     case 'missedChance':
+    case 'missed_chance_badge':
       return (
         <>
-          <circle cx="24" cy="24" r="23" fill="#334155" />
-          <circle cx="24" cy="24" r="20" fill="#475569" stroke="#FCD34D" strokeWidth="1.6" />
-          {/* Golden ticket / star slipping past fingertips */}
+          <circle cx="24" cy="24" r="23" fill="#0F172A" />
+          <circle cx="24" cy="24" r="20" fill="#1E293B" stroke="#FBBF24" strokeWidth="1.7" />
+          {/* Closing doorway shadow on the right */}
+          <path d="M29 10.5H36.5V36.5H29V10.5Z" fill="#0F172A" stroke="#64748B" strokeWidth="1.2" />
+          <path d="M29 10.5L35 13V34.5L29 36.5Z" fill="#334155" />
+          {/* Glowing golden star ticket drifting past an open silhouette hand */}
           <rect
-            x="11"
-            y="14"
-            width="20"
-            height="13"
-            rx="2.5"
-            transform="rotate(-14 21 20.5)"
+            x="14"
+            y="11.5"
+            width="18"
+            height="11.5"
+            rx="2.4"
+            transform="rotate(-16 23 17.2)"
             fill="#F59E0B"
             stroke="#FEF3C7"
             strokeWidth="1.4"
           />
           <polygon
-            points="20,16 21.5,19 24.8,19.4 22.3,21.5 23,24.8 20,23.1 17,24.8 17.7,21.5 15.2,19.4 18.5,19"
+            points="22.5,13 23.8,15.6 26.7,16 24.5,17.9 25.1,20.8 22.5,19.3 19.9,20.8 20.5,17.9 18.3,16 21.2,15.6"
             fill="#FEF9C3"
           />
-          {/* Downward slipping trail & amber alert badge */}
+          {/* Drifting sparkle trail */}
+          <circle cx="33.5" cy="14" r="1.4" fill="#FDE68A" />
+          <circle cx="36.5" cy="18" r="1.1" fill="#FBBF24" opacity="0.8" />
+          {/* Open silhouette hand reaching up too late */}
           <path
-            d="M32 23V33M32 33L28.5 29.5M32 33L35.5 29.5"
-            fill="none"
-            stroke="#FDBA74"
-            strokeWidth="2.4"
-            strokeLinecap="round"
+            d="M12.5 34.5L15.2 27.2C15.6 26.1 17 26.2 17.2 27.3L17.6 29.8L19.4 25.4C19.8 24.4 21.2 24.7 21.2 25.8L21.1 29.5L23.1 26.4C23.7 25.5 25 26 24.8 27.1L23.5 32.8C23 35.1 21 36.8 18.6 36.8H14.5C13 36.8 12 35.7 12.5 34.5Z"
+            fill="#94A3B8"
+            stroke="#CBD5E1"
+            strokeWidth="1.1"
             strokeLinejoin="round"
           />
-          <circle cx="35.5" cy="13.5" r="5" fill="#F97316" stroke="#FEF3C7" strokeWidth="1.3" />
-          <path d="M35.5 11.2V14.2M35.5 16.2H35.51" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
         </>
       );
 
@@ -4378,6 +4382,166 @@ function renderBadge(name: ActionIconName): React.ReactNode {
           <circle cx="24" cy="25.8" r="5.2" fill="none" stroke="#FDE047" strokeWidth="1.6" />
           <circle cx="24" cy="25.8" r="2" fill="#34D399" />
           <path d="M24 19V21.5M24 30.1V32.5M17.2 25.8H19.7M28.3 25.8H30.8" stroke="#FDE047" strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      );
+
+    case 'fumbled_chance_badge':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#450A0A" />
+          <circle cx="24" cy="24" r="20" fill="#B91C1C" stroke="#FB923C" strokeWidth="1.8" />
+          {/* Shattered / cracked trophy breaking apart with jagged red-orange impact sparks */}
+          <path
+            d="M14 14H22.8L20.8 19.2L23.2 22.5L20.5 27.5C16.8 26.8 14 23.6 14 19.6V14Z"
+            fill="#FDBA74"
+            stroke="#7C2D12"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M25.6 14H34V19.6C34 23.5 31.3 26.6 27.7 27.4L25.4 22.6L27.5 18.8L25.6 14Z"
+            fill="#FB923C"
+            stroke="#7C2D12"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          {/* Trophy handles & cracked base */}
+          <path d="M14 16H11C11 19.2 12.2 21.4 14.3 22" fill="none" stroke="#FED7AA" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M34 16H37C37 19.2 35.8 21.4 33.7 22" fill="none" stroke="#FED7AA" strokeWidth="1.7" strokeLinecap="round" />
+          <rect x="21.5" y="27.5" width="5" height="5" fill="#EA580C" />
+          <rect x="16.5" y="32.2" width="15" height="3.8" rx="1.4" fill="#431407" stroke="#FDBA74" strokeWidth="1.2" />
+          {/* Jagged fracture lightning & flying orange impact shards */}
+          <path d="M24.2 11.5L22.2 18.2L25.6 21.6L23 28" fill="none" stroke="#FEF08A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          <polygon points="10.5,11 13,12.5 11.2,14.2" fill="#FEF08A" />
+          <polygon points="37.5,11 35,12.8 36.8,14.5" fill="#FDE047" />
+          <path d="M11 28.5L13.5 27M37 28.5L34.5 27" stroke="#FDE047" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
+
+    case 'scammed_badge':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#2E1065" />
+          <circle cx="24" cy="24" r="20" fill="#6B21A8" stroke="#E879F9" strokeWidth="1.8" />
+          {/* Masked deceiver silhouette + sliced coin + neon fuchsia warning */}
+          <path
+            d="M12.5 19.5C15.5 15 32.5 15 35.5 19.5C34.2 23.4 30.8 25.2 27.4 24.4L24 22.6L20.6 24.4C17.2 25.2 13.8 23.4 12.5 19.5Z"
+            fill="#1E1B4B"
+            stroke="#F0ABFC"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <ellipse cx="18.8" cy="20.2" rx="2.3" ry="1.3" fill="#F472B6" />
+          <ellipse cx="29.2" cy="20.2" rx="2.3" ry="1.3" fill="#F472B6" />
+          {/* Sliced coin at bottom left */}
+          <path d="M13 31.8A5.5 5.5 0 0 1 21.4 27.1L14.8 34.4A5.5 5.5 0 0 1 13 31.8Z" fill="#FACC15" stroke="#854D0E" strokeWidth="1.2" />
+          <path d="M23.5 29.1A5.5 5.5 0 0 1 16.9 36.4L23.5 29.1Z" fill="#FDE047" stroke="#854D0E" strokeWidth="1.2" />
+          {/* Warning triangle on bottom right */}
+          <polygon points="32.5,25.5 38.5,36 26.5,36" fill="#F0ABFC" stroke="#4A044E" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M32.5 29.2V32.2M32.5 34.1H32.51" stroke="#4A044E" strokeWidth="1.9" strokeLinecap="round" />
+        </>
+      );
+
+    case 'opportunityEquity':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#064E3B" />
+          <circle cx="24" cy="24" r="20" fill="#059669" stroke="#FDE047" strokeWidth="1.7" />
+          {/* Golden seed equity share certificate + soaring emerald arrow + starburst */}
+          <rect x="11.5" y="13.5" width="22" height="22" rx="3" fill="#ECFDF5" stroke="#065F46" strokeWidth="1.5" />
+          <path d="M15 29.5L20 24.5L23.8 27.2L30.2 19.2" fill="none" stroke="#10B981" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <polygon points="31.5,17.5 26.8,18.4 30.2,22" fill="#059669" />
+          <path d="M15 17.5H23" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="34.5" cy="14" r="5.5" fill="#FACC15" stroke="#78350F" strokeWidth="1.3" />
+          <polygon
+            points="34.5,10.5 35.6,12.8 38.1,13.1 36.3,14.8 36.7,17.2 34.5,16 32.3,17.2 32.7,14.8 30.9,13.1 33.4,12.8"
+            fill="#FEF9C3"
+          />
+        </>
+      );
+
+    case 'fleaMarketTreasure':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#78350F" />
+          <circle cx="24" cy="24" r="20" fill="#D97706" stroke="#FEF08A" strokeWidth="1.7" />
+          {/* Vintage wooden estate chest with gleaming antique golden pocket watch & gem */}
+          <rect x="11.5" y="21.5" width="25" height="14" rx="2.5" fill="#92400E" stroke="#FDE68A" strokeWidth="1.4" />
+          <path d="M11.5 21.5L14.5 14.5H33.5L36.5 21.5Z" fill="#B45309" stroke="#FDE68A" strokeWidth="1.4" strokeLinejoin="round" />
+          <circle cx="24" cy="23.5" r="6.5" fill="#FACC15" stroke="#78350F" strokeWidth="1.5" />
+          <circle cx="24" cy="23.5" r="4.3" fill="#FEF9C3" />
+          <path d="M24 20.5V23.5L26.2 24.8" fill="none" stroke="#92400E" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M24 10V13M16 11.5L17.8 13.8M32 11.5L30.2 13.8" stroke="#FEF08A" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
+
+    case 'liveAuditionSpotlight':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#312E81" />
+          <circle cx="24" cy="24" r="20" fill="#4F46E5" stroke="#FDE047" strokeWidth="1.7" />
+          {/* Dramatic golden spotlight cone + stage microphone + breakout star */}
+          <polygon points="24,9.5 11.5,35.5 36.5,35.5" fill="#FDE047" opacity="0.28" />
+          <rect x="20.5" y="13.5" width="7" height="11.5" rx="3.5" fill="#E2E8F0" stroke="#1E1B4B" strokeWidth="1.4" />
+          <path d="M21 17.2H27M21 20.2H27" stroke="#64748B" strokeWidth="1.2" />
+          <path d="M17.5 22.5C17.5 26.2 20.4 29 24 29C27.6 29 30.5 26.2 30.5 22.5" fill="none" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
+          <path d="M24 29V34.5M19.5 34.5H28.5" stroke="#FACC15" strokeWidth="2.1" strokeLinecap="round" />
+          <polygon
+            points="35,12 36.1,14.4 38.7,14.7 36.8,16.5 37.3,19.1 35,17.8 32.7,19.1 33.2,16.5 31.3,14.7 33.9,14.4"
+            fill="#FDE047"
+          />
+        </>
+      );
+
+    case 'vipElevatorPitch':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#0F172A" />
+          <circle cx="24" cy="24" r="20" fill="#0284C7" stroke="#FDE047" strokeWidth="1.7" />
+          {/* Brushed gold penthouse elevator doors parting to reveal upward rocket pitch */}
+          <rect x="12.5" y="13" width="23" height="23" rx="2.5" fill="#0F172A" stroke="#FDE047" strokeWidth="1.5" />
+          <rect x="12.5" y="13" width="6.5" height="23" rx="1.5" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1.2" />
+          <rect x="29" y="13" width="6.5" height="23" rx="1.5" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1.2" />
+          {/* Penthouse UP chevron indicator */}
+          <polygon points="24,8.8 27.5,12.2 20.5,12.2" fill="#34D399" />
+          {/* Rising rocket / golden growth arrow inside */}
+          <path d="M24 31.5V19.5M24 19.5L20.5 23.2M24 19.5L27.5 23.2" fill="none" stroke="#34D399" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="24" cy="32" r="2" fill="#FDE047" />
+        </>
+      );
+
+    case 'school_gym_bully_badge':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#7F1D1D" />
+          <circle cx="24" cy="24" r="20" fill="#B91C1C" stroke="#FCA5A5" strokeWidth="1.7" />
+          {/* School gym pitched roofline & back-wall concrete alley silhouette */}
+          <path
+            d="M9.5 21.5L24 11.5L38.5 21.5V35.5H9.5V21.5Z"
+            fill="#1E293B"
+            stroke="#F87171"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          {/* Gym high windows */}
+          <rect x="14" y="19.5" width="4.5" height="3.2" rx="0.8" fill="#FDE68A" opacity="0.85" />
+          <rect x="21.75" y="19.5" width="4.5" height="3.2" rx="0.8" fill="#FDE68A" opacity="0.85" />
+          <rect x="29.5" y="19.5" width="4.5" height="3.2" rx="0.8" fill="#FDE68A" opacity="0.85" />
+          {/* Crimson-amber clash impact burst behind the gym */}
+          <polygon
+            points="24,22.2 26.2,26.1 30.8,24.8 27.9,28.7 31.4,32.2 26.3,31.3 24,35.6 21.7,31.3 16.6,32.2 20.1,28.7 17.2,24.8 21.8,26.1"
+            fill="#F97316"
+            stroke="#FEF08A"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          {/* Bold warning exclamation mark inside burst */}
+          <path d="M24 25.5V29.6" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="24" cy="32.2" r="1.35" fill="#FFFFFF" />
+          {/* Top-right alert beacon */}
+          <circle cx="35.5" cy="12.5" r="4.2" fill="#FACC15" stroke="#7F1D1D" strokeWidth="1.3" />
+          <path d="M35.5 10.4V12.9" stroke="#7F1D1D" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="35.5" cy="14.5" r="0.85" fill="#7F1D1D" />
         </>
       );
   }
