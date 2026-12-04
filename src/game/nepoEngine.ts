@@ -9,6 +9,7 @@ import type {
   NepoRankId,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export const MAX_YEARLY_NEPO_SIPHONS = 2;
 
@@ -139,7 +140,9 @@ export function siphonTaxFunds(
 
   const nextCash = Math.round(life.cash + payout);
   const nextKarma = clampStat(life.karma + karmaDelta);
-  const nextHappiness = clampStat(life.stats.happiness + 4);
+  const nextHappiness = clampStat(
+    life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 4)
+  );
   const nextHeat = clampStat(life.nepo.auditHeat + heatDelta);
 
   const msg: LocalizedText =
@@ -263,7 +266,8 @@ export function rigCareerFastTrack(life: LifeState, trackId: string): NepoAction
       : life.formerCareers;
 
   const nextKarma = clampStat(life.karma - 8);
-  const nextHappiness = clampStat(life.stats.happiness + 12);
+  const rigHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 12);
+  const nextHappiness = clampStat(life.stats.happiness + rigHapGain);
   const nextHeat = clampStat(life.nepo.auditHeat + 12);
 
   let next: LifeState = {
@@ -304,7 +308,7 @@ export function rigCareerFastTrack(life: LifeState, trackId: string): NepoAction
   return {
     life: next,
     deltas: [
-      { id: makeId('d'), stat: 'happiness', delta: 12 },
+      { id: makeId('d'), stat: 'happiness', delta: rigHapGain },
       { id: makeId('d'), stat: 'karma', delta: -8 },
     ],
     message: msg,
@@ -352,7 +356,8 @@ export function bailOutCrimes(life: LifeState): NepoActionOutcome {
   }
 
   const nextKarma = clampStat(life.karma - 6);
-  const nextHappiness = clampStat(life.stats.happiness + 18);
+  const bailHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 18);
+  const nextHappiness = clampStat(life.stats.happiness + bailHapGain);
   const nextHeat = clampStat(life.nepo.auditHeat + 14);
 
   const msg: LocalizedText = {
@@ -376,7 +381,7 @@ export function bailOutCrimes(life: LifeState): NepoActionOutcome {
   return {
     life: next,
     deltas: [
-      { id: makeId('d'), stat: 'happiness', delta: 18 },
+      { id: makeId('d'), stat: 'happiness', delta: bailHapGain },
       { id: makeId('d'), stat: 'karma', delta: -6 },
     ],
     message: msg,

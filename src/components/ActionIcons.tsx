@@ -4544,6 +4544,21 @@ function renderBadge(name: ActionIconName): React.ReactNode {
           <circle cx="35.5" cy="14.5" r="0.85" fill="#7F1D1D" />
         </>
       );
+
+    case 'parentMemorial':
+      return (
+        <>
+          <circle cx="24" cy="24" r="23" fill="#1E293B" />
+          <circle cx="24" cy="24" r="20" fill="#334155" stroke="#CBD5E1" strokeWidth="1.5" />
+          {/* Memorial candle & white lily silhouette */}
+          <rect x="19" y="21" width="10" height="16" rx="2" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.2" />
+          <path d="M19 25.5C21.5 27 26.5 27 29 25.5" fill="none" stroke="#CBD5E1" strokeWidth="1.2" />
+          <path d="M24 11.5C26.2 14.5 27.2 16.5 27.2 18.2C27.2 20 25.8 21.2 24 21.2C22.2 21.2 20.8 20 20.8 18.2C20.8 16.5 21.8 14.5 24 11.5Z" fill="#FBBF24" />
+          <path d="M24 14.5C25 16.2 25.4 17.4 25.4 18.4C25.4 19.3 24.8 19.9 24 19.9C23.2 19.9 22.6 19.3 22.6 18.4C22.6 17.4 23 16.2 24 14.5Z" fill="#FEF08A" />
+          {/* Gentle memorial ribbon arch */}
+          <path d="M12.5 34.5C15.5 38.5 32.5 38.5 35.5 34.5" fill="none" stroke="#E2E8F0" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
   }
 }
 

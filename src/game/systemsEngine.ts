@@ -22,6 +22,7 @@ import type {
   RivalStage,
 } from '../types';
 import { clampStat, getYearlyActionCount, makeId, withIncrementedYearlyAction } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface SystemActionResult {
   life: LifeState;
@@ -663,8 +664,9 @@ export function executeInsiderTrade(
 
   const multiplier = 0.85 + rng() * 1.65; // +85% to +250% gain on stake
   const profitUsd = Math.round(stakeUsd * multiplier);
+  const insiderHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 10);
   next.cash += profitUsd;
-  next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 10) };
+  next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + insiderHapGain) };
 
   const msg: LocalizedText = {
     en: `Insider trade ahead of confidential announcement netted massive gains!`,
@@ -674,7 +676,7 @@ export function executeInsiderTrade(
     life: appendSystemLog(next, msg, 'milestone', 'insiderTrade', profitUsd),
     deltas: [
       { id: makeId('d'), stat: 'cash', delta: profitUsd },
-      { id: makeId('d'), stat: 'happiness', delta: 10 },
+      { id: makeId('d'), stat: 'happiness', delta: insiderHapGain },
     ],
     message: msg,
     tone: 'positive',
@@ -981,10 +983,11 @@ export function performFameAction(
   if (action === 'sponsorship') {
     const baseDeal = life.countryCode === 'VN' ? 12_000 : 45_000;
     const payout = Math.round(baseDeal * (1 + next.fame.level * 0.14) * (0.9 + rng() * 0.3));
+    const sponsorHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 6);
     next.cash += payout;
     next.fame.level = clampStat(next.fame.level + 8);
     next.fame.fans += Math.round(25_000 + next.fame.level * 8_000);
-    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 6) };
+    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + sponsorHapGain) };
     const msg: LocalizedText = {
       en: 'Signed a luxury global brand endorsement campaign!',
       vi: 'Ký hợp đồng đại sứ thương hiệu xa xỉ thành công!',
@@ -993,7 +996,7 @@ export function performFameAction(
       life: appendSystemLog(next, msg, 'milestone', 'fameStar', payout),
       deltas: [
         { id: makeId('d'), stat: 'cash', delta: payout },
-        { id: makeId('d'), stat: 'happiness', delta: 6 },
+        { id: makeId('d'), stat: 'happiness', delta: sponsorHapGain },
       ],
       message: msg,
       tone: 'positive',
@@ -1004,12 +1007,13 @@ export function performFameAction(
   if (action === 'worldTour') {
     const baseTour = life.countryCode === 'VN' ? 35_000 : 120_000;
     const payout = Math.round(baseTour * (1 + next.fame.level * 0.22) * (0.9 + rng() * 0.35));
+    const tourHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 10);
     next.cash += payout;
     next.fame.level = clampStat(next.fame.level + 14);
     next.fame.fans += Math.round(80_000 + next.fame.level * 22_000);
     next.fame.toursCompleted += 1;
     next.viralMoments += 1;
-    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 10), health: clampStat(next.stats.health - 4) };
+    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + tourHapGain), health: clampStat(next.stats.health - 4) };
     const msg: LocalizedText = {
       en: `Sold-out World Tour / Championship performance thrilled ${Math.round(next.fame.fans / 1000)}K fans!`,
       vi: `Chuyến lưu diễn / Giải đấu toàn cầu cháy vé, bùng nổ danh vọng!`,
@@ -1018,7 +1022,7 @@ export function performFameAction(
       life: appendSystemLog(next, msg, 'milestone', 'worldTour', payout),
       deltas: [
         { id: makeId('d'), stat: 'cash', delta: payout },
-        { id: makeId('d'), stat: 'happiness', delta: 10 },
+        { id: makeId('d'), stat: 'happiness', delta: tourHapGain },
       ],
       message: msg,
       tone: 'positive',
@@ -1264,7 +1268,10 @@ export function trainMartialArts(life: LifeState): SystemActionResult {
   const nextBelt = Math.min(spec.belts.length - 1, currentBelt + 1);
   const outcome = pickWeightedOutcome('martialTrain');
   const healthDelta = outcome.delta.health ?? 8;
-  const happinessDelta = outcome.delta.happiness ?? 4;
+  const happinessDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    outcome.delta.happiness ?? 4
+  );
   const looksDelta = outcome.delta.looks ?? 0;
   const smartsDelta = outcome.delta.smarts ?? 0;
 
@@ -1347,7 +1354,10 @@ export function resolveMartialArtsTournamentOutcome(
   }
 
   const netCashDelta = prizeUsd - feePaid;
-  const happyGain = won ? (meta.division === 'youth' ? 11 : 13) : -4;
+  const happyGain = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    won ? (meta.division === 'youth' ? 11 : 13) : -4
+  );
   const healthDelta = won ? 3 : -6;
   const nextBase: LifeState = {
     ...life,
@@ -1475,7 +1485,9 @@ export function applyLongevityBiohacking(life: LifeState): SystemActionResult {
       ...life.stats,
       health: clampStat(life.stats.health + 24),
       looks: clampStat(life.stats.looks + 10),
-      happiness: clampStat(life.stats.happiness + 10),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 10)
+      ),
     },
   };
   const maxAgeCap = 112 + nextBonus;
@@ -1596,16 +1608,17 @@ export function interactWithRival(
   if (action === 'peace') {
     const chance = 0.48 + (life.stats.smarts / 100) * 0.25;
     if (rng() < chance) {
+      const peaceHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 8);
       rival.defeated = true;
       rival.hostility = 0;
-      next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 8) };
+      next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + peaceHapGain) };
       const msg: LocalizedText = {
         en: `Buried the hatchet with ${rival.name} and turned a bitter rivalry into mutual respect!`,
         vi: `Hòa giải thành công với ${rival.name}, hóa giải hiềm khích!`,
       };
       return {
         life: appendSystemLog(next, msg, 'positive', 'rival'),
-        deltas: [{ id: makeId('d'), stat: 'happiness', delta: 8 }],
+        deltas: [{ id: makeId('d'), stat: 'happiness', delta: peaceHapGain }],
         message: msg,
         tone: 'positive',
         sound: 'positive',
@@ -1636,6 +1649,7 @@ export function interactWithRival(
         sound: 'negative',
       };
     }
+    const outbidHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 7);
     next.cash -= cost;
     rival.powerScore = clampStat(rival.powerScore - 28);
     rival.hostility = clampStat(rival.hostility + 14);
@@ -1646,7 +1660,7 @@ export function interactWithRival(
         marketSharePct: Math.min(95, Number((next.company.marketSharePct + 2.5).toFixed(1))),
       };
     }
-    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 7) };
+    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + outbidHapGain) };
     const msg: LocalizedText = {
       en: `Outbid ${rival.name} on a key asset deal—crushing their leverage!`,
       vi: `Bạn ra giá vượt mặt ${rival.name}, thâu tóm thương vụ chiến lược!`,
@@ -1655,7 +1669,7 @@ export function interactWithRival(
       life: appendSystemLog(next, msg, 'milestone', 'rival', -cost),
       deltas: [
         { id: makeId('d'), stat: 'cash', delta: -cost },
-        { id: makeId('d'), stat: 'happiness', delta: 7 },
+        { id: makeId('d'), stat: 'happiness', delta: outbidHapGain },
       ],
       message: msg,
       tone: 'positive',
@@ -1667,17 +1681,18 @@ export function interactWithRival(
     const successChance = 0.55 + (life.stats.smarts / 100) * 0.25;
     next.karma = clampStat(next.karma - 7);
     if (rng() < successChance) {
+      const saboHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 6);
       rival.powerScore = clampStat(rival.powerScore - 26);
       rival.hostility = clampStat(rival.hostility + 18);
       if (rival.powerScore <= 15) rival.defeated = true;
-      next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 6) };
+      next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + saboHapGain) };
       const msg: LocalizedText = {
         en: `Leaked damaging intel on ${rival.name}—their reputation plummeted!`,
         vi: `Tung đòn hạ bệ khiến uy tín của ${rival.name} tụt dốc không phanh!`,
       };
       return {
         life: appendSystemLog(next, msg, 'crime', 'sabotage'),
-        deltas: [{ id: makeId('d'), stat: 'happiness', delta: 6 }],
+        deltas: [{ id: makeId('d'), stat: 'happiness', delta: saboHapGain }],
         message: msg,
         tone: 'positive',
         sound: 'positive',
@@ -1701,6 +1716,7 @@ export function interactWithRival(
   // 'poach' or 'challenge'
   const successChance = 0.5 + (life.stats.smarts / 100) * 0.2 + (life.stats.looks / 100) * 0.15;
   if (rng() < successChance) {
+    const winHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 8);
     rival.powerScore = clampStat(rival.powerScore - 22);
     if (rival.powerScore <= 15) rival.defeated = true;
     if (next.career && !next.career.retired) {
@@ -1710,7 +1726,7 @@ export function interactWithRival(
         supervisorApproval: clampStat((next.career.supervisorApproval ?? 70) + 6),
       };
     }
-    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 8) };
+    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + winHapGain) };
     const msg: LocalizedText =
       action === 'poach'
         ? {
@@ -1723,7 +1739,7 @@ export function interactWithRival(
           };
     return {
       life: appendSystemLog(next, msg, 'milestone', 'rival'),
-      deltas: [{ id: makeId('d'), stat: 'happiness', delta: 8 }],
+      deltas: [{ id: makeId('d'), stat: 'happiness', delta: winHapGain }],
       message: msg,
       tone: 'positive',
       sound: 'positive',

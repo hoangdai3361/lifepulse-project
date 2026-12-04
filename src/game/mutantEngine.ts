@@ -33,6 +33,7 @@ import {
   makeId,
   withIncrementedYearlyAction,
 } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface MutantActionResult {
   life: LifeState;
@@ -233,7 +234,9 @@ export function performSoulConsumption(
     stats: {
       ...life.stats,
       health: clampStat(life.stats.health + op.healthRestore),
-      happiness: clampStat(life.stats.happiness + 4),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 4)
+      ),
     },
     mutant: {
       ...m,
@@ -489,7 +492,9 @@ export function engageMilitaryWave(
     stats: {
       ...life.stats,
       health: clampStat(life.stats.health - 6),
-      happiness: clampStat(life.stats.happiness + 12),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 12)
+      ),
     },
     mutant: {
       ...m,
@@ -594,7 +599,10 @@ export function performMutantSideGig(
   const threatDelta = Math.max(4, outcome.delta.threat ?? 4);
   const karmaDelta = outcome.delta.karma ?? 0;
   const smartsDelta = outcome.delta.smarts ?? 0;
-  const happinessDelta = outcome.delta.happiness ?? 0;
+  const happinessDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    outcome.delta.happiness ?? 0
+  );
 
   const nextSanity = clampStat(life.sanity + sanityDelta);
   const next: LifeState = {
@@ -826,7 +834,9 @@ export function executeMutantCombatTurn(
       };
       nextLife.stats = {
         ...nextLife.stats,
-        happiness: clampStat(nextLife.stats.happiness + 10),
+        happiness: clampStat(
+          nextLife.stats.happiness + applyLooksScaledHappinessDelta(nextLife.stats.looks, 10)
+        ),
       };
       deltas.push({ id: makeId('d'), stat: 'power', delta: absorbedPower });
       rewardSummary = {
@@ -1020,7 +1030,12 @@ export function attemptContainmentBreakout(
       prisonYearsLeft: 0,
       isFugitive: true,
       actedThisYear: { ...life.actedThisYear, mutantBreakout: false },
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 12) },
+      stats: {
+        ...life.stats,
+        happiness: clampStat(
+          life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 12)
+        ),
+      },
       mutant: {
         ...m,
         containmentCaptured: false,
@@ -1241,7 +1256,9 @@ export function resolveGeneticStabilizeMinigame(
     stats: {
       ...life.stats,
       health: clampStat(life.stats.health + healthGain),
-      happiness: clampStat(life.stats.happiness + 4),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 4)
+      ),
     },
     mutant: {
       ...m,

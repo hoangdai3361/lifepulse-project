@@ -13,6 +13,7 @@ import type {
   UniformedBranch,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface UniformedActionResult {
   life: LifeState;
@@ -222,6 +223,7 @@ export function joinUniformedCareer(
       ? [...life.formerCareers, life.career.title]
       : life.formerCareers;
 
+  const enlistHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 8);
   const next: LifeState = {
     ...life,
     formerCareers: prevCareers,
@@ -255,7 +257,7 @@ export function joinUniformedCareer(
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 8),
+      happiness: clampStat(life.stats.happiness + enlistHapGain),
     },
   };
 
@@ -265,7 +267,7 @@ export function joinUniformedCareer(
   };
   return {
     life: appendLog(next, msg, 'milestone', icon, salary),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 8 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: enlistHapGain }],
     message: msg,
     tone: 'milestone',
     sound: 'positive',
@@ -319,7 +321,10 @@ export function performUniformedAction(
   const earnedMedal = action === 'duty' && life.uniformed.rankIndex >= 3 && rng() < 0.28;
   const smartsDelta = action === 'drill' ? 3 : 1;
   const healthDelta = action === 'duty' ? -2 : 2;
-  const happinessDelta = earnedMedal ? 8 : 3;
+  const happinessDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    earnedMedal ? 8 : 3
+  );
 
   const next: LifeState = {
     ...life,
@@ -414,6 +419,7 @@ export function completeCommandPuzzle(
     };
   }
 
+  const puzzleHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 10);
   const next: LifeState = {
     ...life,
     uniformed: {
@@ -423,7 +429,7 @@ export function completeCommandPuzzle(
     stats: {
       ...life.stats,
       smarts: clampStat(life.stats.smarts + 4),
-      happiness: clampStat(life.stats.happiness + 10),
+      happiness: clampStat(life.stats.happiness + puzzleHapGain),
     },
   };
   const msg: LocalizedText = {
@@ -434,7 +440,7 @@ export function completeCommandPuzzle(
     life: appendLog(next, msg, 'milestone', 'commandPuzzle'),
     deltas: [
       { id: makeId('d'), stat: 'smarts', delta: 4 },
-      { id: makeId('d'), stat: 'happiness', delta: 10 },
+      { id: makeId('d'), stat: 'happiness', delta: puzzleHapGain },
     ],
     message: msg,
     tone: 'milestone',
@@ -536,6 +542,7 @@ export function requestUniformedPromotion(life: LifeState): UniformedActionResul
     life.countryCode
   );
 
+  const promoHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 14);
   const next: LifeState = {
     ...life,
     peakSalary: Math.max(life.peakSalary, nextSalary),
@@ -556,7 +563,7 @@ export function requestUniformedPromotion(life: LifeState): UniformedActionResul
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 14),
+      happiness: clampStat(life.stats.happiness + promoHapGain),
     },
   };
 
@@ -566,7 +573,7 @@ export function requestUniformedPromotion(life: LifeState): UniformedActionResul
   };
   return {
     life: appendLog(next, msg, 'milestone', 'rankInsignia', nextSalary),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 14 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: promoHapGain }],
     message: msg,
     tone: 'milestone',
     sound: 'positive',
@@ -656,7 +663,9 @@ export function performUniformedPowerAbuse(
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 4),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 4)
+      ),
     },
   };
 
@@ -789,7 +798,9 @@ export function processAnnualUniformedTick(
         stats: {
           ...next.stats,
           health: clampStat(next.stats.health + 6),
-          happiness: clampStat(next.stats.happiness + 6),
+          happiness: clampStat(
+            next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 6)
+          ),
         },
       };
       logs.push({

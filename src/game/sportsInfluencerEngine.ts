@@ -27,6 +27,7 @@ import type {
   DisappointmentPopupKind,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface SportsInfluencerResult {
   life: LifeState;
@@ -403,6 +404,7 @@ export function joinSchoolSportClub(
     };
   }
 
+  const joinHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 6);
   const next: LifeState = {
     ...bumpAthleticism(life, 6),
     actedThisYear: { ...life.actedThisYear, school_club_tryout: true },
@@ -419,7 +421,7 @@ export function joinSchoolSportClub(
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 6),
+      happiness: clampStat(life.stats.happiness + joinHapGain),
       health: clampStat(life.stats.health + 3),
     },
   };
@@ -432,7 +434,7 @@ export function joinSchoolSportClub(
   return {
     life: appendLog(next, msg, 'positive', sport.icon),
     deltas: [
-      { id: makeId('d'), stat: 'happiness', delta: 6 },
+      { id: makeId('d'), stat: 'happiness', delta: joinHapGain },
       { id: makeId('d'), stat: 'health', delta: 3 },
     ],
     message: msg,
@@ -485,6 +487,10 @@ export function practiceSchoolSportClub(
   const promotedCaptain = !club.isCaptain && nextPerf >= 76 && club.yearsPlayed >= 1;
   const athNext = clampStat(getAthleticism(life) + athGain + (promotedCaptain ? 4 : 0));
 
+  const practiceHapGain = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    promotedCaptain ? 8 : 4
+  );
   const next: LifeState = {
     ...life,
     athleticism: athNext,
@@ -501,7 +507,7 @@ export function practiceSchoolSportClub(
     stats: {
       ...life.stats,
       health: clampStat(life.stats.health + 4),
-      happiness: clampStat(life.stats.happiness + (promotedCaptain ? 8 : 4)),
+      happiness: clampStat(life.stats.happiness + practiceHapGain),
     },
   };
 
@@ -519,7 +525,7 @@ export function practiceSchoolSportClub(
     life: appendLog(next, msg, promotedCaptain ? 'milestone' : 'positive', sport.icon),
     deltas: [
       { id: makeId('d'), stat: 'health', delta: 4 },
-      { id: makeId('d'), stat: 'happiness', delta: promotedCaptain ? 8 : 4 },
+      { id: makeId('d'), stat: 'happiness', delta: practiceHapGain },
     ],
     message: msg,
     tone: promotedCaptain ? 'milestone' : 'positive',
@@ -1407,7 +1413,13 @@ export function resolveSportMinigameResult(
               salary: upgradedSal,
             }
           : life.career,
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + (isChampionship ? 12 : 8)) },
+      stats: {
+        ...life.stats,
+        happiness: clampStat(
+          life.stats.happiness +
+            applyLooksScaledHappinessDelta(life.stats.looks, isChampionship ? 12 : 8)
+        ),
+      },
     };
 
     const promotionNoteEn = rankChanged ? ` Promoted to ${nextLeague.en}!` : '';
@@ -1426,7 +1438,11 @@ export function resolveSportMinigameResult(
       life: appendLog(next, msg, 'milestone', sport.icon, prizeUsd),
       deltas: [
         { id: makeId('d'), stat: 'cash', delta: prizeUsd },
-        { id: makeId('d'), stat: 'happiness', delta: isChampionship ? 12 : 8 },
+        {
+          id: makeId('d'),
+          stat: 'happiness',
+          delta: applyLooksScaledHappinessDelta(life.stats.looks, isChampionship ? 12 : 8),
+        },
       ],
       message: msg,
       tone: 'milestone',
@@ -1877,7 +1893,10 @@ export function postSocialContent(
     popularityActedThisYear: nowUnlocked ? true : life.popularityActedThisYear,
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (wentViral ? 7 : 2)),
+      happiness: clampStat(
+        life.stats.happiness +
+          applyLooksScaledHappinessDelta(life.stats.looks, wentViral ? 7 : 2)
+      ),
     },
   };
 

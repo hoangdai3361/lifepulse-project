@@ -2440,7 +2440,7 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
     },
     minAge: 7,
     maxAge: 17,
-    totalStages: 2,
+    totalStages: 3,
     entryNodeId: 'stage_1',
     excludeFromRandomPool: true,
     nodes: {
@@ -2503,14 +2503,14 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
                 weight: 100,
                 condition: 'low_martial_arts_bully',
                 text: {
-                  en: 'You charge in swinging like an action hero and shove one of the bullies back long enough for the beaten guy to scramble up and vault the fence. The rest of the bullies immediately swarm you. You land one desperate punch—then they beat you to shit until a school guard finally breaks it up.',
-                  vi: 'Bạn lao vào vung tay như người hùng phim hành động và đẩy lùi một tên đủ lâu để người bị đánh lồm cồm đứng dậy trèo qua hàng rào. Cả nhóm bắt nạt lập tức ùa vào hội đồng bạn. Bạn tung được một cú đấm tuyệt vọng—rồi bị chúng đánh cho nhừ tử đến khi bảo vệ trường chạy tới can ngăn.',
+                  en: 'You rush straight into the fray behind the gym to pull the bullies off him.',
+                  vi: 'Bạn lao thẳng vào cuộc ẩu đả phía sau nhà thể chất để kéo đám bắt nạt ra khỏi gã kia.',
                 },
                 effects: { health: -55, karma: 10, stress: 12 },
                 minHealthFloor: 10,
                 tone: 'negative',
                 feedbackCue: 'ouch',
-                nextNodeId: 'node_hospital_predator_twist',
+                nextNodeId: 'node_hospital_beating',
               },
               {
                 weight: 100,
@@ -2586,17 +2586,49 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
           },
         ],
       },
-      node_hospital_predator_twist: {
-        id: 'node_hospital_predator_twist',
+      node_hospital_beating: {
+        id: 'node_hospital_beating',
         stageNumber: 2,
         title: {
           en: 'One Month in the Hospital',
           vi: 'Một Tháng Nằm Viện',
         },
-        onEnterSfx: 'disappointed',
         prompt: {
-          en: 'You spend an entire month in the hospital with bruised ribs, a cast, and a swollen face, missing weeks of classes. During your final week in bed, the evening news flashes a mugshot on the TV in your room: it\'s the exact guy you bled for. Police just arrested him as a wanted child predator who had been lurking near school grounds targeting kids. Even the bullies had only been beating him because they caught him red-handed—and your heroic tackle gave him a month-long head start.',
-          vi: 'Bạn phải nằm viện tròn một tháng vì gãy xương sườn, bó bột và mặt sưng vù, nghỉ học suốt nhiều tuần. Vào tuần cuối nằm trên giường bệnh, bản tin thời sự buổi tối trên TV hiện lên ảnh truy nã của chính gã bạn đã liều mạng cứu. Cảnh sát vừa bắt giữ hắn vì tội xâm hại trẻ em, chuyên rình rập gần cổng trường nhắm vào học sinh. Ngay cả đám bắt nạt kia cũng chỉ đánh hắn vì bắt quả tang tại trận—còn cú lao vào làm anh hùng của bạn đã giúp hắn có thêm một tháng trốn chạy.',
+          en: 'You charge in swinging like an action hero and shove one of the bullies back long enough for the beaten guy to scramble up and vault the fence. The rest of the bullies immediately swarm you. You land one desperate punch—then they beat you to shit until a school guard finally breaks it up. You spend an entire month in the hospital with bruised ribs, a cast, and a swollen face, missing weeks of classes.',
+          vi: 'Bạn lao vào vung tay như người hùng phim hành động và đẩy lùi một tên đủ lâu để người bị đánh lồm cồm đứng dậy trèo qua hàng rào. Cả nhóm bắt nạt lập tức ùa vào hội đồng bạn. Bạn tung được một cú đấm tuyệt vọng—rồi bị chúng đánh cho nhừ tử đến khi bảo vệ trường chạy tới can ngăn. Bạn phải nằm viện tròn một tháng vì dập xương sườn, bó bột và mặt sưng vù, nghỉ học suốt nhiều tuần.',
+        },
+        choices: [
+          {
+            id: 'recover_hospital_bed',
+            label: {
+              en: 'Try to recover in your hospital bed',
+              vi: 'Nằm dưỡng thương trên giường bệnh',
+            },
+            outcomes: [
+              {
+                weight: 100,
+                text: {
+                  en: 'Weeks drag by in the hospital ward while your ribs slowly knit back together.',
+                  vi: 'Nhiều tuần lễ trôi qua chậm chạp trong phòng bệnh khi những vết thương của bạn dần hồi phục.',
+                },
+                tone: 'neutral',
+                feedbackCue: 'none',
+                nextNodeId: 'node_hospital_predator_twist',
+              },
+            ],
+          },
+        ],
+      },
+      node_hospital_predator_twist: {
+        id: 'node_hospital_predator_twist',
+        stageNumber: 3,
+        title: {
+          en: 'The Evening News',
+          vi: 'Bản Tin Thời Sự Buổi Tối',
+        },
+        prompt: {
+          en: 'During your final week in bed, the evening news flashes a mugshot on the TV in your room: it\'s the exact guy you bled for. Police just arrested him as a wanted child predator who had been lurking near school grounds targeting kids. Even the bullies had only been beating him because they caught him red-handed—and your heroic tackle gave him a month-long head start.',
+          vi: 'Vào tuần cuối nằm trên giường bệnh, bản tin thời sự buổi tối trên TV hiện lên ảnh truy nã của chính gã bạn đã đổ máu cứu giúp. Cảnh sát vừa bắt giữ hắn vì tội xâm hại trẻ em, chuyên rình rập gần cổng trường nhắm vào học sinh. Ngay cả đám bắt nạt kia cũng chỉ đánh hắn vì bắt quả tang tại trận—còn cú lao vào làm anh hùng của bạn đã giúp hắn có thêm một tháng trốn chạy.',
         },
         choices: [
           {
@@ -2615,7 +2647,7 @@ export const SCHOOL_LIFE_EVENTS: MultiStageEventSpec[] = [
                 effects: { karma: -20, happiness: -25, stress: 20, cash: -1200 },
                 gpaDelta: -0.25,
                 tone: 'negative',
-                feedbackCue: 'none',
+                feedbackCue: 'disappointed',
                 biographyEntry: {
                   en: 'Spent a month in the hospital after fighting off bullies like a hero to save a wanted child predator.',
                   vi: 'Nằm viện một tháng sau khi liều mình đánh đám bắt nạt như người hùng để giải cứu một tên tội phạm xâm hại trẻ em.',

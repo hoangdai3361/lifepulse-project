@@ -93,6 +93,7 @@ import type {
   NepoState,
   OlympiadDisciplineId,
   OwnedAsset,
+  ParentDeathEvent,
   Person,
   PostgradProgramId,
   PresidencyState,
@@ -123,6 +124,10 @@ import {
   makeId,
   withIncrementedYearlyAction,
 } from '../utils/format';
+import {
+  applyLooksScaledHappinessDelta,
+  getLooksHappinessGainMultiplier,
+} from '../utils/happinessScaling';
 import {
   appendLifeHistorySnapshot,
   createLifeHistorySnapshot,
@@ -649,12 +654,14 @@ export interface AgeUpResult {
   pendingMartialInviteTier?: TournamentTierId | null;
   appearanceComplimentPopup?: ActionResultPopup | null;
   housingNoticePopup?: ActionResultPopup | null;
+  parentDeaths?: ParentDeathEvent[];
   outcomeFeedback?: EventOutcomeFeedbackKind;
 }
 
 export {
   ALL_MULTI_STAGE_EVENTS,
   APPEARANCE_EVENTS,
+  applyLooksScaledHappinessDelta,
   canBegParentsToStay,
   createActiveMultiStageEvent,
   createSchoolGymBullyEvent,
@@ -667,6 +674,7 @@ export {
   getDisappointmentPopupMeta,
   getEventVisualTone,
   getInjuryTreatmentCostUsd,
+  getLooksHappinessGainMultiplier,
   getMultiStageEventById,
   getSpecialEncounterTriggerProbability,
   hasHighMartialArtsForBullyEvent,
@@ -1623,10 +1631,14 @@ export function applyStatDelta(
   (['happiness', 'health', 'smarts', 'looks'] as const).forEach((key) => {
     const val = effects[key];
     if (typeof val === 'number' && val !== 0) {
+      const appliedVal =
+        key === 'happiness' && val > 0
+          ? applyLooksScaledHappinessDelta(nextStats.looks, val)
+          : val;
       const prev = nextStats[key];
-      const clamped = clampStat(prev + val);
+      const clamped = clampStat(prev + appliedVal);
       nextStats[key] = clamped;
-      deltas.push({ id: makeId('d'), stat: key, delta: val });
+      deltas.push({ id: makeId('d'), stat: key, delta: appliedVal });
     }
   });
 
@@ -1895,7 +1907,9 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       if (finalPrimaryGpa >= 3.6) {
         next.education.primaryHonorRoll = true;
         next.stats.smarts = clampStat(next.stats.smarts + 4);
-        next.stats.happiness = clampStat(next.stats.happiness + 5);
+        next.stats.happiness = clampStat(
+          next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 5)
+        );
         pushLog(
           {
             en: `Graduated Primary School with Elementary Honor Roll (GPA ${finalPrimaryGpa.toFixed(2)})! Smarts increased and selective Secondary School admission bonus unlocked.`,
@@ -2060,7 +2074,9 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
         if (gradUni?.isPoliceAcademy) {
           next.education.graduatedPoliceAcademy = true;
         }
-        next.stats.happiness = clampStat(next.stats.happiness + 10);
+        next.stats.happiness = clampStat(
+          next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 10)
+        );
         const tierLabel = next.education.universityTier
           ? TIER_LABELS[next.education.universityTier]
           : TIER_LABELS.mid;
@@ -2231,7 +2247,9 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
           next.education.activePostgrad = null;
           next.education.completedPostgrads = completed;
           next.stats.smarts = clampStat(next.stats.smarts + 5);
-          next.stats.happiness = clampStat(next.stats.happiness + 10);
+          next.stats.happiness = clampStat(
+            next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 10)
+          );
           next.education.alumniContacts = generateAlumniContactsForGrad(
             next,
             spec?.name ?? { en: 'Graduate School', vi: 'Viện Sau Đại học' },
@@ -2255,7 +2273,9 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     if (age >= 1 && age <= 17) {
       const dyn = next.familyDynamic ?? (next.isOrphan ? 'orphan' : 'loving');
       if (dyn === 'loving') {
-        next.stats.happiness = clampStat(next.stats.happiness + 2);
+        next.stats.happiness = clampStat(
+          next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 2)
+        );
         next.stress = clampStat((next.stress ?? 15) - 2);
       } else if (dyn === 'divorced') {
         next.stress = clampStat((next.stress ?? 15) + 2);
@@ -2305,7 +2325,9 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
         const effectiveGift = dyn === 'abusive' ? 0 : age18Gift;
         if (effectiveGift > 0) {
           next.cash += effectiveGift;
-          next.stats.happiness = clampStat(next.stats.happiness + 6);
+          next.stats.happiness = clampStat(
+            next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 6)
+          );
           pushLog(
             {
               en: 'Coming-of-age family starter gift received!',
@@ -2342,7 +2364,9 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     const lixiUsd =
       range.minUsd + Math.floor(rng() * (range.maxUsd - range.minUsd + 1));
     next.cash += lixiUsd;
-    next.stats.happiness = clampStat(next.stats.happiness + 2);
+    next.stats.happiness = clampStat(
+      next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 2)
+    );
     pushLog(
       dyn === 'orphan'
         ? {
@@ -3095,7 +3119,10 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       housingInfo = getEffectiveHousingSituation(next);
     } else if (activeTier) {
       if (activeTier.happinessBonus > 0) {
-        next.stats.happiness = clampStat(next.stats.happiness + activeTier.happinessBonus);
+        next.stats.happiness = clampStat(
+          next.stats.happiness +
+            applyLooksScaledHappinessDelta(next.stats.looks, activeTier.happinessBonus)
+        );
       }
       if (activeTier.looksBonus > 0) {
         const carrySum = (next.housing.rentalLooksCarry ?? 0) + activeTier.looksBonus;
@@ -3333,11 +3360,45 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     next.stats.happiness = clampStat(next.stats.happiness - 4);
   }
 
+  // 6b. Ongoing annual mourning from previously passed parents (ticks on years AFTER death)
+  if (Array.isArray(next.parentGriefPeriods) && next.parentGriefPeriods.length > 0) {
+    const remainingGriefPeriods: NonNullable<LifeState['parentGriefPeriods']> = [];
+    for (const gp of next.parentGriefPeriods) {
+      if (gp.yearsRemaining <= 0 || gp.annualHappinessLoss <= 0) continue;
+      next.stats.happiness = clampStat(next.stats.happiness - gp.annualHappinessLoss);
+      const roleLbl =
+        gp.role === 'mother'
+          ? { en: 'your mother', vi: 'mẹ của bạn' }
+          : { en: 'your father', vi: 'bố của bạn' };
+      pushLog(
+        {
+          en: `Memories of ${roleLbl.en} (${gp.parentName}) weigh heavily on your heart (-${gp.annualHappinessLoss} Happiness).`,
+          vi: `Nỗi nhớ ${roleLbl.vi} (${gp.parentName}) vẫn đè nặng trong lòng bạn (-${gp.annualHappinessLoss} Hạnh phúc).`,
+        },
+        'negative',
+        { icon: 'parentMemorial' }
+      );
+      const nextYears = gp.yearsRemaining - 1;
+      if (nextYears > 0) {
+        remainingGriefPeriods.push({ ...gp, yearsRemaining: nextYears });
+      }
+    }
+    next.parentGriefPeriods = remainingGriefPeriods;
+  }
+
   // 7. Relationship aging, parent wealth growth & autonomous NPC life updates
+  const passedParents: Array<{
+    person: Person;
+    ageAtDeath: number;
+    happinessLoss: number;
+    annualHappinessLoss: number;
+    griefYears: number;
+  }> = [];
   next.relationships = next.relationships.map((person) => {
     if (!person.alive) return person;
     const nextAge = person.age + 1;
     const isPet = person.role === 'pet';
+    const isParent = person.role === 'mother' || person.role === 'father';
     const passChance = isPet
       ? nextAge >= 12
         ? (nextAge - 11) * 0.16
@@ -3347,7 +3408,12 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       : 0;
 
     if (passChance > 0 && rng() < passChance) {
-      next.stats.happiness = clampStat(next.stats.happiness - (isPet ? 10 : 14));
+      const griefLoss = isPet
+        ? 10
+        : isParent
+        ? getParentDeathHappinessLoss(person.relationship)
+        : 14;
+      next.stats.happiness = clampStat(next.stats.happiness - griefLoss);
       pushLog(
         {
           en: `${person.name} passed away peacefully at age ${nextAge}.`,
@@ -3355,6 +3421,28 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
         },
         'negative'
       );
+      if (isParent) {
+        const annualGrief = getParentGriefAnnualEffect(person.relationship);
+        if (annualGrief.annualHappinessLoss > 0 && annualGrief.years > 0) {
+          next.parentGriefPeriods = [
+            ...(next.parentGriefPeriods ?? []),
+            {
+              id: makeId('grief'),
+              parentName: person.name,
+              role: person.role === 'mother' ? 'mother' : 'father',
+              annualHappinessLoss: annualGrief.annualHappinessLoss,
+              yearsRemaining: annualGrief.years,
+            },
+          ];
+        }
+        passedParents.push({
+          person,
+          ageAtDeath: nextAge,
+          happinessLoss: griefLoss,
+          annualHappinessLoss: annualGrief.annualHappinessLoss,
+          griefYears: annualGrief.years,
+        });
+      }
       if (next.nepo?.isNepoBaby && person.id === next.nepo.patronParentId) {
         next.nepo = {
           ...next.nepo,
@@ -3430,6 +3518,100 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
       age: nextAge,
       ...(typeof officialRetired === 'boolean' ? { officialRetired } : {}),
       ...(typeof nextNetWorth === 'number' ? { netWorth: nextNetWorth } : {}),
+    };
+  });
+
+  const parentDeaths: ParentDeathEvent[] = passedParents.map(
+    ({ person, ageAtDeath, happinessLoss, annualHappinessLoss, griefYears }) => {
+    const role: 'mother' | 'father' = person.role === 'mother' ? 'mother' : 'father';
+    const relationshipAtDeath = clampStat(person.relationship);
+    const deathEventId = makeId('pdeath');
+    const survivingCoparent =
+      next.familyDynamic !== 'divorced' &&
+      next.relationships.some(
+        (r) =>
+          (r.role === 'mother' || r.role === 'father') &&
+          r.id !== person.id &&
+          r.alive
+      );
+    const livingSiblingsCount = next.relationships.filter(
+      (r) => r.role === 'sibling' && r.alive
+    ).length;
+    const heirCount = 1 + livingSiblingsCount;
+    const shareFactor = survivingCoparent ? 0.5 : 1.0;
+    const rawEstateUsd = Math.max(0, Math.round(person.netWorth ?? 0));
+    const grossShareUsd = Math.round((rawEstateUsd * shareFactor) / heirCount);
+    const inheritanceChance = getParentInheritanceChance(person.relationship);
+    const getsInheritance =
+      inheritanceChance > 0 && (inheritanceChance >= 1 || rng() < inheritanceChance);
+    const taxRate = getCountryInheritanceTaxRate(next.countryCode);
+    const causeOfDeath: LocalizedText =
+      ageAtDeath >= 85
+        ? { en: 'Natural causes in old age', vi: 'Qua đời thanh thản ở tuổi xế chiều' }
+        : { en: 'Age-related natural causes', vi: 'Qua đời do tuổi cao sức yếu' };
+
+    if (!getsInheritance) {
+      return {
+        id: deathEventId,
+        personId: person.id,
+        role,
+        name: person.name,
+        ageAtDeath,
+        causeOfDeath,
+        relationshipAtDeath,
+        happinessLoss,
+        annualHappinessLoss,
+        griefYears,
+        grossEstateUsd: 0,
+        taxRate,
+        taxAmountUsd: 0,
+        netInheritanceUsd: 0,
+        countryCode: next.countryCode,
+        disinherited: true,
+        disinheritedReason: 'estranged',
+      };
+    }
+
+    if (grossShareUsd <= 0) {
+      return {
+        id: deathEventId,
+        personId: person.id,
+        role,
+        name: person.name,
+        ageAtDeath,
+        causeOfDeath,
+        relationshipAtDeath,
+        happinessLoss,
+        annualHappinessLoss,
+        griefYears,
+        grossEstateUsd: 0,
+        taxRate,
+        taxAmountUsd: 0,
+        netInheritanceUsd: 0,
+        countryCode: next.countryCode,
+        disinherited: true,
+        disinheritedReason: 'zero_estate',
+      };
+    }
+
+    const payout = calculateInheritancePayout(grossShareUsd, next.countryCode);
+    return {
+      id: deathEventId,
+      personId: person.id,
+      role,
+      name: person.name,
+      ageAtDeath,
+      causeOfDeath,
+      relationshipAtDeath,
+      happinessLoss,
+      annualHappinessLoss,
+      griefYears,
+      grossEstateUsd: payout.grossEstateUsd,
+      taxRate: payout.taxRate,
+      taxAmountUsd: payout.taxAmountUsd,
+      netInheritanceUsd: payout.netInheritanceUsd,
+      countryCode: next.countryCode,
+      disinherited: false,
     };
   });
 
@@ -3551,7 +3733,10 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
         const pool = inSchoolAmbient
           ? HIGH_LOOKS_SCHOOL_AMBIENT_LOGS
           : HIGH_LOOKS_WORK_AMBIENT_LOGS;
-        const deltaH = next.stats.looks >= 90 ? 3 : 2;
+        const deltaH = applyLooksScaledHappinessDelta(
+          next.stats.looks,
+          next.stats.looks >= 90 ? 3 : 2
+        );
         const chosenCompliment = randomPick(pool, rng);
         next.stats.happiness = clampStat(next.stats.happiness + deltaH);
         next.stress = clampStat((next.stress ?? 15) - 1);
@@ -4020,6 +4205,7 @@ export function ageUpOneYear(life: LifeState, rng = Math.random): AgeUpResult {
     pendingMartialInviteTier: martialYearTick.inviteTier,
     appearanceComplimentPopup,
     housingNoticePopup,
+    ...(parentDeaths.length > 0 ? { parentDeaths } : {}),
     outcomeFeedback: ageUpOutcomeFeedback,
   };
 }
@@ -6191,7 +6377,250 @@ export function politicsNegotiatePeace(
   return wrapPoliticsOutcome(negotiatePeace(life, rng));
 }
 
-// ===================== PARENTS WEALTH & DEEPER RELATIONSHIPS =====================
+// ===================== PARENTS WEALTH, INHERITANCE & DEEPER RELATIONSHIPS =====================
+
+export function getParentInheritanceChance(relationship: number): number {
+  const safeRel = Number.isFinite(relationship) ? clampStat(relationship) : 0;
+  if (safeRel <= 10) return 0;
+  if (safeRel < 30) return 0.25;
+  if (safeRel < 50) return 0.6;
+  if (safeRel < 70) return 0.85;
+  return 1.0;
+}
+
+export function getCountryInheritanceTaxRate(countryCodeOrName: string): number {
+  const norm = (countryCodeOrName ?? '').trim().toLowerCase();
+  switch (norm) {
+    case 'vn':
+    case 'vietnam':
+    case 'việt nam':
+      return 0.1;
+    case 'us':
+    case 'usa':
+    case 'united states':
+    case 'united states of america':
+    case 'hoa kỳ':
+      return 0.2;
+    case 'uk':
+    case 'gb':
+    case 'england':
+    case 'united kingdom':
+    case 'vương quốc anh':
+      return 0.25;
+    case 'kr':
+    case 'korea':
+    case 'south korea':
+    case 'republic of korea':
+    case 'hàn quốc':
+      return 0.35;
+    case 'jp':
+    case 'japan':
+    case 'nhật bản':
+      return 0.4;
+    case 'sg':
+    case 'singapore':
+    case 'au':
+    case 'australia':
+    case 'ca':
+    case 'canada':
+    case 'se':
+    case 'sweden':
+    case 'no':
+    case 'norway':
+    case 'nz':
+    case 'new zealand':
+    case 'ae':
+    case 'uae':
+    case 'cn':
+    case 'china':
+    case 'in':
+    case 'india':
+    case 'mx':
+    case 'mexico':
+    case 'hk':
+    case 'hong kong':
+      return 0.0;
+    case 'it':
+    case 'italy':
+      return 0.06;
+    case 'ch':
+    case 'switzerland':
+      return 0.07;
+    case 'br':
+    case 'brazil':
+      return 0.08;
+    case 'th':
+    case 'thailand':
+      return 0.1;
+    case 'es':
+    case 'spain':
+      return 0.18;
+    case 'nl':
+    case 'netherlands':
+      return 0.2;
+    case 'de':
+    case 'germany':
+      return 0.22;
+    case 'be':
+    case 'belgium':
+      return 0.25;
+    case 'fr':
+    case 'france':
+      return 0.3;
+    default:
+      return 0.1;
+  }
+}
+
+export function calculateInheritancePayout(
+  grossEstateUsd: number,
+  countryCode: string
+): {
+  grossEstateUsd: number;
+  taxRate: number;
+  taxAmountUsd: number;
+  netInheritanceUsd: number;
+} {
+  const safeGross = Math.max(
+    0,
+    Math.round(Number.isFinite(grossEstateUsd) ? grossEstateUsd : 0)
+  );
+  const taxRate = getCountryInheritanceTaxRate(countryCode);
+  const taxAmountUsd = Math.round(safeGross * taxRate);
+  const netInheritanceUsd = Math.max(0, safeGross - taxAmountUsd);
+  return {
+    grossEstateUsd: safeGross,
+    taxRate,
+    taxAmountUsd,
+    netInheritanceUsd,
+  };
+}
+
+export function getParentDeathHappinessLoss(relationship: number): number {
+  const safeRel = Number.isFinite(relationship) ? clampStat(relationship) : 0;
+  // Scales monotonically from 3 (estranged, 0% bond) up to 50 (deepest bond, 100%)
+  return Math.round(3 + (safeRel / 100) * 47);
+}
+
+export function getParentGriefAnnualEffect(relationship: number): {
+  annualHappinessLoss: number;
+  years: number;
+} {
+  const safeRel = Number.isFinite(relationship) ? clampStat(relationship) : 0;
+  // Scales up to -5 Happiness/year for 5 years at 100% bond (0 when estranged below 10%)
+  const annualHappinessLoss = Math.round((safeRel / 100) * 5);
+  if (annualHappinessLoss <= 0) {
+    return { annualHappinessLoss: 0, years: 0 };
+  }
+  const years = Math.max(1, Math.min(5, Math.round((safeRel / 100) * 5)));
+  return { annualHappinessLoss, years };
+}
+
+export function claimParentInheritance(
+  life: LifeState,
+  event: ParentDeathEvent
+): ActionResult {
+  const claimKey = `claimed_inheritance_${event.personId}`;
+  if (life.storyFlags?.[claimKey]) {
+    const alreadyMsg: LocalizedText = {
+      en: `Memorial services for ${event.name} have been settled.`,
+      vi: `Tang lễ và hồ sơ thừa kế của ${event.name} đã được hoàn tất.`,
+    };
+    return {
+      life,
+      deltas: [],
+      message: alreadyMsg,
+      tone: 'neutral',
+      sound: 'click',
+      icon: 'parentMemorial',
+    };
+  }
+
+  const nextFlags = { ...(life.storyFlags ?? {}), [claimKey]: true };
+  if (event.disinherited || event.netInheritanceUsd <= 0) {
+    const parentLabel =
+      event.role === 'mother'
+        ? { en: 'your mother', vi: 'mẹ của bạn' }
+        : { en: 'your father', vi: 'bố của bạn' };
+    const msg: LocalizedText =
+      event.disinheritedReason === 'zero_estate'
+        ? {
+            en: `You paid respects to ${parentLabel.en} (${event.name}). There was no remaining estate to inherit.`,
+            vi: `Bạn đã tưởng niệm ${parentLabel.vi} (${event.name}). Không có tài sản thừa kế để lại.`,
+          }
+        : {
+            en: `You attended the memorial for ${parentLabel.en} (${event.name}), though you were written out of the will.`,
+            vi: `Bạn dự lễ tưởng niệm ${parentLabel.vi} (${event.name}), nhưng bạn không có tên trong di chúc.`,
+          };
+    const nextLife: LifeState = {
+      ...life,
+      storyFlags: nextFlags,
+    };
+    return {
+      life: appendLog(nextLife, msg, 'neutral', undefined, { icon: 'parentMemorial' }),
+      deltas: [],
+      message: msg,
+      tone: 'neutral',
+      sound: 'click',
+      icon: 'parentMemorial',
+    };
+  }
+
+  const netUsd = Math.round(event.netInheritanceUsd);
+  const taxPct = Math.round(event.taxRate * 100);
+  const nextLife: LifeState = {
+    ...life,
+    cash: Math.round(life.cash + netUsd),
+    storyFlags: nextFlags,
+  };
+  const msg: LocalizedText = {
+    en: `Received {usd:${netUsd}} net inheritance from ${event.name} after {usd:${event.taxAmountUsd}} (${taxPct}%) estate tax on {usd:${event.grossEstateUsd}}.`,
+    vi: `Nhận thừa kế {usd:${netUsd}} từ ${event.name} sau khi khấu trừ {usd:${event.taxAmountUsd}} (${taxPct}%) thuế thừa kế trên tổng {usd:${event.grossEstateUsd}}.`,
+  };
+  return {
+    life: appendLog(nextLife, msg, 'positive', undefined, {
+      icon: 'parentMemorial',
+      amountUsd: netUsd,
+    }),
+    deltas: [{ id: makeId('d'), stat: 'cash', delta: netUsd }],
+    message: msg,
+    tone: 'positive',
+    sound: 'positive',
+    icon: 'parentMemorial',
+  };
+}
+
+export function getParentRelationshipGainMultiplier(currentRel: number): number {
+  const safeRel = Number.isFinite(currentRel) ? clampStat(currentRel) : 0;
+  if (safeRel >= 70) return 1.0;
+  if (safeRel >= 40) return 0.7;
+  if (safeRel >= 20) return 0.4;
+  return 0.2;
+}
+
+export function getParentRejectionChance(
+  currentRel: number,
+  actionType: 'standard' | 'gift',
+  giftCostUsd = 0
+): number {
+  const safeRel = Number.isFinite(currentRel) ? clampStat(currentRel) : 0;
+  let base = 0;
+  if (safeRel >= 70) {
+    base = 0;
+  } else if (safeRel >= 40) {
+    base = actionType === 'gift' ? 0.1 : 0.15;
+  } else if (safeRel >= 20) {
+    base = actionType === 'gift' ? 0.35 : 0.45;
+  } else if (safeRel >= 10) {
+    base = actionType === 'gift' ? 0.6 : 0.7;
+  } else {
+    base = actionType === 'gift' ? 0.75 : 0.85;
+  }
+  if (actionType === 'gift' && giftCostUsd >= 250) {
+    base = Math.max(0, Number((base - 0.1).toFixed(2)));
+  }
+  return base;
+}
 
 export function askParentForMoney(
   life: LifeState,
@@ -6333,9 +6762,66 @@ export function interactWithPerson(
     relationships: life.relationships.map((p) => ({ ...p })),
   };
   const person = next.relationships.find((p) => p.id === personId)!;
+  const isParent = person.role === 'mother' || person.role === 'father';
+  const parentLabel =
+    person.role === 'mother' ? { en: 'Mom', vi: 'Mẹ' } : { en: 'Dad', vi: 'Bố' };
+
+  const resolveParentRejection = (
+    actionType: 'standard' | 'gift',
+    actionKind: SocialInteractionType,
+    giftCostUsd = 0
+  ): ActionResult | null => {
+    if (!isParent) return null;
+    const rejChance = getParentRejectionChance(
+      person.relationship,
+      actionType,
+      giftCostUsd
+    );
+    if (rejChance <= 0 || rng() >= rejChance) return null;
+
+    const penaltyDelta =
+      actionType === 'gift'
+        ? { happiness: -4, stress: 4 }
+        : { happiness: -3, stress: 3 };
+    const { next: sNext, deltas } = applyStatDelta(next, penaltyDelta);
+    const msg: LocalizedText =
+      actionType === 'gift'
+        ? {
+            en: `${parentLabel.en} coldly rejected your gift and refused to accept it.`,
+            vi: `${parentLabel.vi} lạnh nhạt từ chối món quà của bạn và không muốn nhận.`,
+          }
+        : actionKind === 'vacationTogether'
+        ? {
+            en: `${parentLabel.en} turned down your trip invitation because things remain strained between you two.`,
+            vi: `${parentLabel.vi} từ chối lời mời đi du lịch cùng bạn vì mối quan hệ giữa hai người vẫn quá căng thẳng.`,
+          }
+        : {
+            en: `${parentLabel.en} brushed off your attempt to connect and walked away.`,
+            vi: `${parentLabel.vi} phớt lờ nỗ lực bắt chuyện của bạn và quay bước bỏ đi.`,
+          };
+    const logIcon: LogEntry['icon'] =
+      actionType === 'gift'
+        ? 'gift'
+        : actionKind === 'vacationTogether'
+        ? 'vacation'
+        : 'relationships';
+    return {
+      life: appendLog(sNext, msg, 'negative', undefined, { icon: logIcon }),
+      deltas,
+      message: msg,
+      tone: 'negative',
+      sound: 'negative',
+      icon: logIcon,
+    };
+  };
 
   if (action === 'spendTime') {
-    person.relationship = clampStat(person.relationship + 10);
+    const rejected = resolveParentRejection('standard', action);
+    if (rejected) return rejected;
+    const relGain = isParent
+      ? Math.max(1, Math.round(10 * getParentRelationshipGainMultiplier(person.relationship)))
+      : 10;
+    person.relationship = clampStat(person.relationship + relGain);
     const { next: sNext, deltas } = applyStatDelta(next, { happiness: 5 });
     const msg: LocalizedText = {
       en: `Spent warm quality time with ${person.name}.`,
@@ -6345,7 +6831,12 @@ export function interactWithPerson(
   }
 
   if (action === 'compliment') {
-    person.relationship = clampStat(person.relationship + 6);
+    const rejected = resolveParentRejection('standard', action);
+    if (rejected) return rejected;
+    const relGain = isParent
+      ? Math.max(1, Math.round(6 * getParentRelationshipGainMultiplier(person.relationship)))
+      : 6;
+    person.relationship = clampStat(person.relationship + relGain);
     const { next: sNext, deltas } = applyStatDelta(next, { happiness: 3 });
     const msg: LocalizedText = {
       en: `You gave ${person.name} a sincere compliment.`,
@@ -6355,8 +6846,17 @@ export function interactWithPerson(
   }
 
   if (action === 'conversation' || action === 'heartToHeart') {
+    const rejected = resolveParentRejection('standard', action);
+    if (rejected) return rejected;
     const isDeep = action === 'heartToHeart';
-    person.relationship = clampStat(person.relationship + (isDeep ? 14 : 8));
+    const baseRelGain = isDeep ? 14 : 8;
+    const relGain = isParent
+      ? Math.max(
+          1,
+          Math.round(baseRelGain * getParentRelationshipGainMultiplier(person.relationship))
+        )
+      : baseRelGain;
+    person.relationship = clampStat(person.relationship + relGain);
     const { next: sNext, deltas } = applyStatDelta(next, {
       happiness: isDeep ? 7 : 4,
       smarts: 1,
@@ -6364,8 +6864,8 @@ export function interactWithPerson(
     });
     const msg: LocalizedText = isDeep
       ? {
-          en: `Shared an emotional heart-to-heart with ${person.name} (+14% bond)!`,
-          vi: `Bạn tâm sự chân thành sâu sắc cùng ${person.name} (+14% gắn kết)!`,
+          en: `Shared an emotional heart-to-heart with ${person.name} (+${relGain}% bond)!`,
+          vi: `Bạn tâm sự chân thành sâu sắc cùng ${person.name} (+${relGain}% gắn kết)!`,
         }
       : {
           en: `Had a heartfelt conversation with ${person.name}.`,
@@ -6396,7 +6896,7 @@ export function interactWithPerson(
         : action === 'giftSmall'
         ? 50
         : 80;
-    const relGain =
+    const baseRelGain =
       action === 'giftExtravagant'
         ? 36
         : action === 'giftLuxury'
@@ -6406,11 +6906,19 @@ export function interactWithPerson(
         : 15;
     if (next.cash < giftCost) {
       const msg: LocalizedText = {
-        en: `Not enough cash for this gift ($${giftCost.toLocaleString('en-US')}).`,
-        vi: `Không đủ tiền mua món quà này ($${giftCost.toLocaleString('en-US')}).`,
+        en: `Not enough cash for this gift ({usd:${giftCost}}).`,
+        vi: `Không đủ tiền mua món quà này ({usd:${giftCost}}).`,
       };
       return { life, deltas: [], message: msg, tone: 'negative', sound: 'negative' };
     }
+    const rejected = resolveParentRejection('gift', action, giftCost);
+    if (rejected) return rejected;
+    const relGain = isParent
+      ? Math.max(
+          1,
+          Math.round(baseRelGain * getParentRelationshipGainMultiplier(person.relationship))
+        )
+      : baseRelGain;
     person.relationship = clampStat(person.relationship + relGain);
     const { next: sNext, deltas } = applyStatDelta(next, {
       cash: -giftCost,
@@ -6441,7 +6949,12 @@ export function interactWithPerson(
         sound: 'negative',
       };
     }
-    person.relationship = clampStat(person.relationship + 20);
+    const rejected = resolveParentRejection('standard', action);
+    if (rejected) return rejected;
+    const relGain = isParent
+      ? Math.max(1, Math.round(20 * getParentRelationshipGainMultiplier(person.relationship)))
+      : 20;
+    person.relationship = clampStat(person.relationship + relGain);
     const { next: sNext, deltas } = applyStatDelta(next, {
       cash: -cost,
       happiness: 14,
@@ -7583,7 +8096,12 @@ export function resolveVaultHackOutcome(
         ...life,
         dirtyCashUsd: (life.dirtyCashUsd ?? 0) + haul,
         crimesCommitted: life.crimesCommitted + 1,
-        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 10) },
+        stats: {
+          ...life.stats,
+          happiness: clampStat(
+            life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 10)
+          ),
+        },
       };
       const msg: LocalizedText = {
         en: 'VAULT CRACKED! Your syndicate crew emptied the encrypted vault without tripping a single alarm!',
@@ -7681,7 +8199,12 @@ export function resolveVaultHackOutcome(
     const next: LifeState = {
       ...life,
       cash: life.cash + bonus,
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 8) },
+      stats: {
+        ...life.stats,
+        happiness: clampStat(
+          life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 8)
+        ),
+      },
     };
     const msg: LocalizedText = {
       en: 'DARK-POOL BREACH! You decoded an institutional merger filing early and banked massive profits!',
@@ -7731,7 +8254,10 @@ export function resolveTickerRushOutcome(
     stress: clampStat((life.stress ?? 15) + 6),
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (rounded >= 0 ? 7 : -6)),
+      happiness: clampStat(
+        life.stats.happiness +
+          (rounded >= 0 ? applyLooksScaledHappinessDelta(life.stats.looks, 7) : -6)
+      ),
     },
     ...(context === 'ceo_ipo' && life.company && rounded > 0
       ? {
@@ -7777,6 +8303,7 @@ export function resolveDiplomacyTugOutcome(
 ): ActionResult {
   if (context === 'military_command') {
     if (won && life.uniformed) {
+      const hapGain = applyLooksScaledHappinessDelta(life.stats.looks, 14);
       const next: LifeState = {
         ...life,
         uniformed: {
@@ -7786,7 +8313,7 @@ export function resolveDiplomacyTugOutcome(
           commandPuzzlePassed: true,
           approval: clampStat(life.uniformed.approval + 15),
         },
-        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 14) },
+        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + hapGain) },
       };
       const msg: LocalizedText = {
         en: 'STRATEGIC REVIEW DOMINATED! The Joint Command Board unanimously promoted you to Senior Colonel / Thượng tá!',
@@ -7794,7 +8321,7 @@ export function resolveDiplomacyTugOutcome(
       };
       return {
         life: appendLog(next, msg, 'milestone', undefined, { icon: 'diplomacyTug' }),
-        deltas: [{ id: makeId('d'), stat: 'happiness', delta: 14 }],
+        deltas: [{ id: makeId('d'), stat: 'happiness', delta: hapGain }],
         message: msg,
         tone: 'milestone',
         sound: 'positive',
@@ -7819,6 +8346,7 @@ export function resolveDiplomacyTugOutcome(
 
   if (context === 'peace_treaty') {
     if (won && life.presidency) {
+      const hapGain = applyLooksScaledHappinessDelta(life.stats.looks, 12);
       const next: LifeState = {
         ...life,
         presidency: {
@@ -7827,7 +8355,7 @@ export function resolveDiplomacyTugOutcome(
           warsWon: life.presidency.warsWon + 1,
           publicApproval: clampStat(life.presidency.publicApproval + 14),
         },
-        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 12) },
+        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + hapGain) },
       };
       const msg: LocalizedText = {
         en: 'HISTORIC PEACE ACCORD SIGNED! Your negotiation mastery ended the war on favorable terms (+14% Approval)!',
@@ -7835,7 +8363,7 @@ export function resolveDiplomacyTugOutcome(
       };
       return {
         life: appendLog(next, msg, 'milestone', undefined, { icon: 'diplomacyTug' }),
-        deltas: [{ id: makeId('d'), stat: 'happiness', delta: 12 }],
+        deltas: [{ id: makeId('d'), stat: 'happiness', delta: hapGain }],
         message: msg,
         tone: 'milestone',
         sound: 'positive',
@@ -7860,6 +8388,7 @@ export function resolveDiplomacyTugOutcome(
 
   // ceo_acquisition
   if (won && life.company) {
+    const hapGain = applyLooksScaledHappinessDelta(life.stats.looks, 10);
     const next: LifeState = {
       ...life,
       company: {
@@ -7868,7 +8397,7 @@ export function resolveDiplomacyTugOutcome(
         annualRevenue: Math.round(life.company.annualRevenue * 1.22),
         boardApproval: clampStat(life.company.boardApproval + 10),
       },
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 10) },
+      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + hapGain) },
     };
     const msg: LocalizedText = {
       en: 'HOSTILE MERGER CLOSED! You outmaneuvered rival directors and boosted company valuation +28%!',
@@ -7876,7 +8405,7 @@ export function resolveDiplomacyTugOutcome(
     };
     return {
       life: appendLog(next, msg, 'milestone', undefined, { icon: 'diplomacyTug' }),
-      deltas: [{ id: makeId('d'), stat: 'happiness', delta: 10 }],
+      deltas: [{ id: makeId('d'), stat: 'happiness', delta: hapGain }],
       message: msg,
       tone: 'milestone',
       sound: 'positive',
@@ -8476,7 +9005,11 @@ export function rentHousingTier(
     life.age >= 18 &&
     !life.storyFlags?.escaped_abusive_home;
   const baseHappinessDelta = Math.min(6, tier.happinessBonus + 2);
-  const totalHappinessDelta = baseHappinessDelta + (escapingAbusiveHome ? 6 : 0);
+  const rawHappinessDelta = baseHappinessDelta + (escapingAbusiveHome ? 6 : 0);
+  const totalHappinessDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    rawHappinessDelta
+  );
   const stressReliefDelta = escapingAbusiveHome ? -14 : 0;
 
   const msg: LocalizedText = escapingAbusiveHome
@@ -8588,6 +9121,9 @@ export function leaveParentsHome(life: LifeState): ActionResult {
         en: 'Moved out of your parents’ home to pursue independent living. Rent or purchase a home in Assets.',
         vi: 'Bạn đã dọn ra khỏi nhà gia đình để sống tự lập. Hãy thuê hoặc mua nhà trong mục Tài sản.',
       };
+  const escapeHapGain = escapingAbusiveHome
+    ? applyLooksScaledHappinessDelta(life.stats.looks, 6)
+    : 0;
   const next: LifeState = {
     ...life,
     housing: {
@@ -8600,13 +9136,13 @@ export function leaveParentsHome(life: LifeState): ActionResult {
     stress: clampStat((life.stress ?? 15) + (escapingAbusiveHome ? -14 : 0)),
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (escapingAbusiveHome ? 6 : 0)),
+      happiness: clampStat(life.stats.happiness + escapeHapGain),
     },
   };
   const moveDeltas: FloatingStatPill[] = escapingAbusiveHome
     ? [
         { id: makeId('d'), stat: 'stress', delta: -14 },
-        { id: makeId('d'), stat: 'happiness', delta: 6 },
+        { id: makeId('d'), stat: 'happiness', delta: escapeHapGain },
       ]
     : [];
   return {
@@ -8698,6 +9234,7 @@ export function begParentsToStay(
   const approved = rng() < chance;
 
   if (approved) {
+    const hapGain = applyLooksScaledHappinessDelta(life.stats.looks, 3);
     const next: LifeState = {
       ...life,
       housing: {
@@ -8707,7 +9244,7 @@ export function begParentsToStay(
       },
       stats: {
         ...life.stats,
-        happiness: clampStat(life.stats.happiness + 3),
+        happiness: clampStat(life.stats.happiness + hapGain),
       },
     };
     const msg: LocalizedText = {
@@ -8716,7 +9253,7 @@ export function begParentsToStay(
     };
     return {
       life: appendLog(next, msg, 'positive', undefined, { icon: 'relationships' }),
-      deltas: [{ id: makeId('d'), stat: 'happiness', delta: 3 }],
+      deltas: [{ id: makeId('d'), stat: 'happiness', delta: hapGain }],
       message: msg,
       tone: 'positive',
       sound: 'positive',
@@ -8860,6 +9397,7 @@ export function askParentForRentMoney(
             en: `${parentLabel.en} agreed to cover your rent for ${tier.name.en} for ${years} years ({usd:${totalRentCost}} total).`,
             vi: `${parentLabel.vi} đồng ý tài trợ tiền thuê cho ${tier.name.vi} trong ${years} năm (tổng {usd:${totalRentCost}}).`,
           };
+    const hapGain = applyLooksScaledHappinessDelta(life.stats.looks, 4);
     const next: LifeState = {
       ...life,
       actedThisYear: acted,
@@ -8867,7 +9405,7 @@ export function askParentForRentMoney(
       housing: nextHousing,
       stats: {
         ...life.stats,
-        happiness: clampStat(life.stats.happiness + 4),
+        happiness: clampStat(life.stats.happiness + hapGain),
       },
     };
     return {
@@ -8875,7 +9413,7 @@ export function askParentForRentMoney(
         icon: 'askRent',
         amountUsd: totalRentCost,
       }),
-      deltas: [{ id: makeId('d'), stat: 'happiness', delta: 4 }],
+      deltas: [{ id: makeId('d'), stat: 'happiness', delta: hapGain }],
       message: msg,
       tone: 'positive',
       sound: 'positive',

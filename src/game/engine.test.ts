@@ -39,6 +39,10 @@ import {
   extractAvatarPropsFromLife,
   extractAvatarPropsFromPerson,
   getAvatarVisualProfile,
+  getHappinessAvatarTier,
+  getHappinessTierLabel,
+  getLooksAvatarTier,
+  getLooksAvatarTierLabel,
   HAIR_COLOR_LIST,
   HAIR_COLOR_PALETTES,
   pickDefaultAppearanceForCountry,
@@ -83,6 +87,7 @@ import {
   ageUpOneYear,
   applyForCareerTrack,
   applyLongevityBiohacking,
+  applyLooksScaledHappinessDelta,
   applyStatDelta,
   begParentsToStay,
   buildRandomNewLifeConfig,
@@ -161,6 +166,8 @@ import {
   coverAuditTracks,
   createBulletHellRequest,
   createNewLife,
+  getParentDeathHappinessLoss,
+  getParentGriefAnnualEffect,
   createTombstone,
   declareSecondaryMajorAction,
   destroyMutantCity,
@@ -195,6 +202,13 @@ import {
   resolveMartialArtsTournamentOutcome,
   resolveMartialTimingOutcome,
   triggerDestroyHumanity,
+  calculateInheritancePayout,
+  claimParentInheritance,
+  getCountryInheritanceTaxRate,
+  getLooksHappinessGainMultiplier,
+  getParentInheritanceChance,
+  getParentRejectionChance,
+  getParentRelationshipGainMultiplier,
   getParentRentApprovalChance,
   getPromotionRequirements,
   getRenovationCost,
@@ -9255,7 +9269,7 @@ test('Screams Behind the School Gym: mandatory 7-17 window, all 3 branches, sile
   assert.equal(b2Stage2Curl.life.stats.health, 5);
   assert.equal(b2Stage2Curl.life.popularity, 28);
 
-  // 2C. Branch 3A: Intervene with LOW / NO Martial Arts -> Health clamped >= 10, ouch SFX, routes to node_hospital_predator_twist with disappointed onEnterSfx, net Karma -10, hospital bill capped, GPA dip, biography entry
+  // 2C. Branch 3A: Intervene with LOW / NO Martial Arts -> Stage 2 beating/hospital (Health clamped >= 10, ouch SFX, NO disappointed onEnterSfx) -> Stage 3 Evening News twist (no onEnterSfx; disappointed SFX plays on clicking stare_hospital_tv, net Karma -10, hospital bill capped, GPA dip, biography entry)
   assert.equal(hasHighMartialArtsForBullyEvent(baseStudent), false);
   const lowMaStudent: LifeState = {
     ...baseStudent,
@@ -9268,27 +9282,47 @@ test('Screams Behind the School Gym: mandatory 7-17 window, all 3 branches, sile
   assert.equal(b3aStage1.completed, false);
   assert.equal(b3aStage1.life.stats.health, 10, 'Branch 3A Stage 1 health must clamp to min 10');
   assert.equal(b3aStage1.life.karma, 60);
+  assert.equal(b3aStage1.life.stress, 32);
   assert.equal(b3aStage1.outcomeFeedback, 'ouch');
-  assert.equal(b3aStage1.nextActiveEvent?.currentNodeId, 'node_hospital_predator_twist');
-  assert.equal(b3aStage1.stageEnterSfx, 'disappointed');
-  assert.equal(spec.nodes.node_hospital_predator_twist.onEnterSfx, 'disappointed');
+  assert.equal(b3aStage1.nextActiveEvent?.currentNodeId, 'node_hospital_beating');
+  assert.equal(b3aStage1.nextActiveEvent?.stageNumber, 2);
+  assert.equal(b3aStage1.stageEnterSfx, undefined, 'Stage 2 hospital stay must NOT play disappointed SFX');
+  assert.equal(spec.nodes.node_hospital_beating.onEnterSfx, undefined);
+  assert.equal(spec.nodes.node_hospital_beating.choices.length, 1);
+  assert.equal(spec.nodes.node_hospital_beating.choices[0].id, 'recover_hospital_bed');
 
   const b3aStage2 = resolveMultiStageChoice(
     b3aStage1.life,
     b3aStage1.nextActiveEvent!,
+    'recover_hospital_bed',
+    () => 0.5
+  );
+  assert.equal(b3aStage2.completed, false);
+  assert.equal(b3aStage2.outcomeFeedback, 'none');
+  assert.equal(b3aStage2.nextActiveEvent?.currentNodeId, 'node_hospital_predator_twist');
+  assert.equal(b3aStage2.nextActiveEvent?.stageNumber, 3);
+  assert.equal(b3aStage2.stageEnterSfx, undefined, 'Stage 3 entry must NOT auto-play disappointed SFX before clicking button');
+  assert.equal(spec.nodes.node_hospital_predator_twist.onEnterSfx, undefined);
+
+  const b3aStage3 = resolveMultiStageChoice(
+    b3aStage2.life,
+    b3aStage2.nextActiveEvent!,
     'stare_hospital_tv',
     () => 0.5
   );
-  assert.equal(b3aStage2.completed, true);
-  assert.equal(b3aStage2.life.karma, 40, 'Branch 3A net karma must be -10 (50 + 10 - 20 = 40)');
-  assert.equal(b3aStage2.life.cash, 300, 'Branch 3A deducts $1200 hospital bill');
+  assert.equal(b3aStage3.completed, true);
+  assert.equal(b3aStage3.outcomeFeedback, 'disappointed', 'Disappointed SFX must play after clicking stare_hospital_tv');
+  assert.equal(b3aStage3.life.karma, 40, 'Branch 3A net karma must be -10 (50 + 10 - 20 = 40)');
+  assert.equal(b3aStage3.life.stats.happiness, 45);
+  assert.equal(b3aStage3.life.stress, 52);
+  assert.equal(b3aStage3.life.cash, 300, 'Branch 3A deducts $1200 hospital bill');
   assert.ok(
-    (b3aStage2.life.education.middleSchoolGpa ?? 3.2) < 3.2,
+    (b3aStage3.life.education.middleSchoolGpa ?? 3.2) < 3.2,
     'Branch 3A applies slight GPA dip from missing 1 month of classes'
   );
-  assert.equal(b3aStage2.disappointmentKind, undefined, 'Predator twist does not open Missed/Fumbled banner');
-  const bio3aEn = generateFormalBiography(b3aStage2.life, 'en', 'USD').join(' ');
-  const bio3aVi = generateFormalBiography(b3aStage2.life, 'vi', 'VND').join(' ');
+  assert.equal(b3aStage3.disappointmentKind, undefined, 'Predator twist does not open Missed/Fumbled banner');
+  const bio3aEn = generateFormalBiography(b3aStage3.life, 'en', 'USD').join(' ');
+  const bio3aVi = generateFormalBiography(b3aStage3.life, 'vi', 'VND').join(' ');
   assert.ok(
     bio3aEn.includes('Spent a month in the hospital after fighting off bullies like a hero to save a wanted child predator.')
   );
@@ -9299,8 +9333,9 @@ test('Screams Behind the School Gym: mandatory 7-17 window, all 3 branches, sile
   // Verify hospital bill never drives kid into negative cash
   const brokeStudent: LifeState = { ...lowMaStudent, cash: 180 };
   const brokeS1 = resolveMultiStageChoice(brokeStudent, createSchoolGymBullyEvent(brokeStudent)!, 'intervene_hero', () => 0.5);
-  const brokeS2 = resolveMultiStageChoice(brokeS1.life, brokeS1.nextActiveEvent!, 'stare_hospital_tv', () => 0.5);
-  assert.equal(brokeS2.life.cash, 0);
+  const brokeS2 = resolveMultiStageChoice(brokeS1.life, brokeS1.nextActiveEvent!, 'recover_hospital_bed', () => 0.5);
+  const brokeS3 = resolveMultiStageChoice(brokeS2.life, brokeS2.nextActiveEvent!, 'stare_hospital_tv', () => 0.5);
+  assert.equal(brokeS3.life.cash, 0);
 
   // 2D. Branch 3B: Intervene with HIGH Martial Arts -> minimal damage (-5, no ouch), routes to node_martial_hero_predator_twist with disappointed onEnterSfx, net Karma -15, net Popularity -20, $0 hospital cost, disciplinary warning, martial arts biography entry
   const highMaStudent: LifeState = {
@@ -9388,6 +9423,429 @@ test('Screams Behind the School Gym: mandatory 7-17 window, all 3 branches, sile
     }
   }
 });
+
+test('Suite AE: Layered 7-Tier Attractiveness & 6-Tier Happiness Avatars (Boundaries, Labels & Orthogonality)', () => {
+  // 1. Strict 7-tier Looks thresholds across 0..100
+  const looksCases: Array<[number, ReturnType<typeof getLooksAvatarTier>]> = [
+    [0, 'severely_unattractive'],
+    [9, 'severely_unattractive'],
+    [10, 'ugly'],
+    [24, 'ugly'],
+    [25, 'below_average'],
+    [44, 'below_average'],
+    [45, 'average'],
+    [54, 'average'],
+    [55, 'attractive'],
+    [69, 'attractive'],
+    [70, 'model'],
+    [89, 'model'],
+    [90, 'stacy_chad'],
+    [100, 'stacy_chad'],
+  ];
+  for (const [looks, expected] of looksCases) {
+    assert.equal(getLooksAvatarTier(looks), expected, `looks=${looks} must map to ${expected}`);
+  }
+
+  // Verify Below Average bilingual label & Stacy/Chad gender labels
+  const belowAvgLbl = getLooksAvatarTierLabel('below_average', 'male');
+  assert.equal(belowAvgLbl.en, 'Below Average');
+  assert.equal(belowAvgLbl.vi, 'Dưới trung bình');
+  assert.equal(getLooksAvatarTierLabel('stacy_chad', 'male').en, 'Chad');
+  assert.equal(getLooksAvatarTierLabel('stacy_chad', 'female').en, 'Stacy');
+
+  // 2. Strict 6-tier Happiness thresholds across 0..100
+  const happinessCases: Array<[number, ReturnType<typeof getHappinessAvatarTier>]> = [
+    [0, 'severely_depressed'],
+    [10, 'severely_depressed'],
+    [11, 'depressed'],
+    [30, 'depressed'],
+    [31, 'gloomy'],
+    [50, 'gloomy'],
+    [51, 'content'],
+    [70, 'content'],
+    [71, 'happy'],
+    [90, 'happy'],
+    [91, 'euphoric'],
+    [100, 'euphoric'],
+  ];
+  for (const [hap, expected] of happinessCases) {
+    assert.equal(getHappinessAvatarTier(hap), expected, `happiness=${hap} must map to ${expected}`);
+    const lbl = getHappinessTierLabel(expected);
+    assert.ok(lbl.en.trim().length > 0 && lbl.vi.trim().length > 0);
+  }
+
+  // 3. Orthogonality: Stacy/Chad (looks 95) can be Severely Depressed (hap 5), and Ugly (looks 15) can be Euphoric (hap 98)
+  const depressedStacy = getAvatarVisualProfile('female', 24, 95, { happiness: 5, countryCode: 'US' });
+  assert.equal(depressedStacy.looksAvatarTier, 'stacy_chad');
+  assert.equal(depressedStacy.happinessTier, 'severely_depressed');
+  assert.equal(depressedStacy.happiness, 5);
+
+  const euphoricUgly = getAvatarVisualProfile('male', 26, 15, { happiness: 98, countryCode: 'VN' });
+  assert.equal(euphoricUgly.looksAvatarTier, 'ugly');
+  assert.equal(euphoricUgly.happinessTier, 'euphoric');
+  assert.equal(euphoricUgly.happiness, 98);
+
+  // 4. extractAvatarPropsFromLife forwards live happiness alongside looks
+  const life = createNewLife(
+    { ...baseConfig, familyDynamic: 'divorced', stats: { happiness: 18, health: 80, smarts: 70, looks: 34 } },
+    () => 0.5
+  );
+  const extracted = extractAvatarPropsFromLife(life);
+  assert.equal(extracted.happiness, 18);
+  assert.equal(life.stats.looks, 34);
+  const profile = getAvatarVisualProfile(
+    life.gender,
+    life.age,
+    life.stats.looks,
+    extracted
+  );
+  assert.equal(profile.looksAvatarTier, 'below_average');
+  assert.equal(profile.happinessTier, 'depressed');
+});
+
+test('Suite AF: Low-Attractiveness Happiness Gain Scaling (Positive Gains Scaled Below 50 Looks; Negative & Birth Untouched)', () => {
+  // 1. Formula thresholds: looks >= 50 -> 1.00; looks < 50 -> 0.2 + (looks/50)*0.8
+  assert.equal(getLooksHappinessGainMultiplier(0), 0.2);
+  assert.equal(getLooksHappinessGainMultiplier(25), 0.6);
+  assert.equal(getLooksHappinessGainMultiplier(49), 0.98);
+  assert.equal(getLooksHappinessGainMultiplier(50), 1.0);
+  assert.equal(getLooksHappinessGainMultiplier(80), 1.0);
+
+  // 2. applyLooksScaledHappinessDelta scales positive gains (min +1) and leaves <=0 untouched
+  assert.equal(applyLooksScaledHappinessDelta(0, 10), 2);
+  assert.equal(applyLooksScaledHappinessDelta(0, 1), 1);
+  assert.equal(applyLooksScaledHappinessDelta(25, 10), 6);
+  assert.equal(applyLooksScaledHappinessDelta(70, 10), 10);
+  assert.equal(applyLooksScaledHappinessDelta(0, -15), -15);
+  assert.equal(applyLooksScaledHappinessDelta(0, 0), 0);
+
+  // 3. applyStatDelta scales positive happiness for <50 looks, leaves >=50 full, and leaves negative unscaled
+  const uglyLife = createNewLife(
+    { ...baseConfig, familyDynamic: 'divorced', stats: { happiness: 40, health: 80, smarts: 60, looks: 0 } },
+    () => 0.5
+  );
+  const uglyGain = applyStatDelta(uglyLife, { happiness: 10 });
+  assert.equal(uglyGain.next.stats.happiness, 42);
+  assert.equal(uglyGain.deltas.find((d) => d.stat === 'happiness')?.delta, 2);
+
+  const uglyLoss = applyStatDelta(uglyLife, { happiness: -10 });
+  assert.equal(uglyLoss.next.stats.happiness, 30);
+  assert.equal(uglyLoss.deltas.find((d) => d.stat === 'happiness')?.delta, -10);
+
+  const handsomeLife = { ...uglyLife, stats: { ...uglyLife.stats, looks: 65 } };
+  const handsomeGain = applyStatDelta(handsomeLife, { happiness: 10 });
+  assert.equal(handsomeGain.next.stats.happiness, 50);
+
+  // 4. resolveMultiStageChoice scales positive event happiness gains at low looks
+  const gymBullySpec = createSchoolGymBullyEvent({
+    ...uglyLife,
+    age: 13,
+    education: { ...uglyLife.education, stage: 'elementary', middleSchoolGpa: 3.2 },
+  });
+  assert.ok(gymBullySpec);
+  const uglyBullyNeg = resolveMultiStageChoice(uglyLife, gymBullySpec!, 'walk_away', () => 0.5);
+  assert.equal(uglyBullyNeg.life.stats.happiness, 35, 'Negative -5 happiness must NOT be reduced at looks=0');
+
+  // Test a positive multi-stage choice outcome through resolveMultiStageChoice
+  const posSpec = ALL_MULTI_STAGE_EVENTS.find((sp) => {
+    const node = sp.nodes[sp.entryNodeId];
+    if (!node) return false;
+    return getVisibleNodeChoices(node, uglyLife).some(
+      (c) =>
+        c.outcomes.length > 0 &&
+        c.outcomes.every(
+          (o) =>
+            (o.effects?.happiness ?? 0) >= 8 &&
+            o.happinessDelta === undefined &&
+            !o.nextNodeId
+        )
+    );
+  });
+  assert.ok(posSpec, 'Must find a multi-stage event choice with guaranteed >= +8 happiness outcome');
+  const startNode = posSpec!.nodes[posSpec!.entryNodeId];
+  const posChoice = getVisibleNodeChoices(startNode, uglyLife).find(
+    (c) =>
+      c.outcomes.length > 0 &&
+      c.outcomes.every(
+        (o) =>
+          (o.effects?.happiness ?? 0) >= 8 &&
+          o.happinessDelta === undefined &&
+          !o.nextNodeId
+      )
+  )!;
+  const rawHap = posChoice.outcomes[0].effects!.happiness!;
+  const activePos = createActiveMultiStageEvent(posSpec!, uglyLife);
+  const uglyPosRes = resolveMultiStageChoice(uglyLife, activePos, posChoice.id, () => 0);
+  const expectedScaled = applyLooksScaledHappinessDelta(0, rawHap);
+  assert.equal(uglyPosRes.life.stats.happiness, uglyLife.stats.happiness + expectedScaled);
+  assert.ok(expectedScaled < rawHap);
+
+  // 5. createNewLife preserves exact requested birth happiness even when looks = 0
+  const birthLowLooks = createNewLife(
+    { ...baseConfig, familyDynamic: 'divorced', stats: { happiness: 85, health: 80, smarts: 60, looks: 0 } },
+    () => 0.5
+  );
+  assert.equal(birthLowLooks.stats.happiness, 85, 'Initial birth happiness must remain untouched');
+});
+
+test('Suite AG: Parent Death Memorial & Country-Taxed Inheritance System', () => {
+  // 1. Relationship inheritance probability & country estate tax rates
+  assert.equal(getParentInheritanceChance(0), 0);
+  assert.equal(getParentInheritanceChance(10), 0);
+  assert.equal(getParentInheritanceChance(25), 0.25);
+  assert.equal(getParentInheritanceChance(40), 0.6);
+  assert.equal(getParentInheritanceChance(65), 0.85);
+  assert.equal(getParentInheritanceChance(70), 1.0);
+  assert.equal(getParentInheritanceChance(100), 1.0);
+
+  assert.equal(getCountryInheritanceTaxRate('VN'), 0.1);
+  assert.equal(getCountryInheritanceTaxRate('US'), 0.2);
+  assert.equal(getCountryInheritanceTaxRate('UK'), 0.25);
+  assert.equal(getCountryInheritanceTaxRate('KR'), 0.35);
+  assert.equal(getCountryInheritanceTaxRate('JP'), 0.4);
+
+  const jpCalc = calculateInheritancePayout(100_000, 'JP');
+  assert.equal(jpCalc.taxRate, 0.4);
+  assert.equal(jpCalc.taxAmountUsd, 40_000);
+  assert.equal(jpCalc.netInheritanceUsd, 60_000);
+
+  // 2. ageUpOneYear triggers parentDeaths with 50% surviving non-divorced co-parent split, then 100% when second passes
+  const baseLife = createNewLife({ ...baseConfig, countryCode: 'US', familyDynamic: 'loving' }, () => 0.5);
+  const mom = baseLife.relationships.find((r) => r.role === 'mother')!;
+  const dad = baseLife.relationships.find((r) => r.role === 'father')!;
+  assert.ok(mom && dad);
+
+  const lifeBeforeFirstDeath: LifeState = {
+    ...baseLife,
+    age: 40,
+    cash: 10_000,
+    relationships: [
+      { ...mom, age: 88, relationship: 90, netWorth: 200_000, annualIncome: 0 },
+      { ...dad, age: 65, relationship: 85, netWorth: 150_000, annualIncome: 0 },
+    ],
+  };
+
+  // rng()=0.01 triggers death for age 89 mom (passChance=(89-76)*0.045=0.585), not for age 66 dad
+  const firstDeathRes = ageUpOneYear(lifeBeforeFirstDeath, () => 0.01);
+  assert.ok(firstDeathRes.parentDeaths && firstDeathRes.parentDeaths.length === 1);
+  const momDeath = firstDeathRes.parentDeaths![0];
+  assert.equal(momDeath.role, 'mother');
+  assert.equal(momDeath.disinherited, false);
+  // Surviving non-divorced dad -> 50% share of $200,000 = $100,000 gross; US 20% tax = $20,000 -> $80,000 net
+  assert.equal(momDeath.grossEstateUsd, 100_000);
+  assert.equal(momDeath.taxRate, 0.2);
+  assert.equal(momDeath.taxAmountUsd, 20_000);
+  assert.equal(momDeath.netInheritanceUsd, 80_000);
+
+  // Claiming adds cash cleanly & is strictly idempotent
+  const claimed1 = claimParentInheritance(firstDeathRes.life, momDeath);
+  assert.equal(claimed1.life.cash, firstDeathRes.life.cash + 80_000);
+  assert.ok(!claimed1.message.en.includes('$') && !claimed1.message.vi.includes('$'), 'Claim message must use {usd:...} tokens, zero hardcoded $');
+  const claimed1Dup = claimParentInheritance(claimed1.life, momDeath);
+  assert.equal(claimed1Dup.life.cash, claimed1.life.cash, 'Double-claiming must be a no-op');
+
+  // 3. Second parent passes in Japan -> no surviving co-parent -> 100% share -> 40% JP tax
+  const lifeBeforeDadDeath: LifeState = {
+    ...claimed1.life,
+    countryCode: 'JP',
+    relationships: claimed1.life.relationships.map((r) =>
+      r.id === dad.id ? { ...r, age: 88, relationship: 80, netWorth: 100_000, annualIncome: 0 } : r
+    ),
+  };
+  const secondDeathRes = ageUpOneYear(lifeBeforeDadDeath, () => 0.01);
+  assert.equal(secondDeathRes.parentDeaths?.length, 1);
+  const dadDeath = secondDeathRes.parentDeaths![0];
+  assert.equal(dadDeath.role, 'father');
+  assert.equal(dadDeath.grossEstateUsd, 100_000, 'When co-parent already deceased, heir receives 100% of remaining estate');
+  assert.equal(dadDeath.taxRate, 0.4);
+  assert.equal(dadDeath.netInheritanceUsd, 60_000);
+
+  // 4. Simultaneous dual parent deaths in same year queues both popups cleanly
+  const dualDeathLife: LifeState = {
+    ...baseLife,
+    age: 45,
+    relationships: [
+      { ...mom, age: 90, relationship: 80, netWorth: 50_000, annualIncome: 0 },
+      { ...dad, age: 91, relationship: 85, netWorth: 60_000, annualIncome: 0 },
+    ],
+  };
+  const dualRes = ageUpOneYear(dualDeathLife, () => 0.01);
+  assert.equal(dualRes.parentDeaths?.length, 2, 'Both parents passing in same year must emit 2 queued memorial popups');
+
+  // 5. Estranged parent (rel <= 10) disinherits 100% and claiming pays $0
+  const estrangedLife: LifeState = {
+    ...baseLife,
+    age: 42,
+    cash: 5_000,
+    relationships: [
+      { ...mom, age: 89, relationship: 8, netWorth: 500_000, annualIncome: 0 },
+      { ...dad, age: 60, relationship: 80, netWorth: 100_000, annualIncome: 0 },
+    ],
+  };
+  const estrangedRes = ageUpOneYear(estrangedLife, () => 0.01);
+  const estMom = estrangedRes.parentDeaths![0];
+  assert.equal(estMom.disinherited, true);
+  assert.equal(estMom.disinheritedReason, 'estranged');
+  assert.equal(estMom.netInheritanceUsd, 0);
+  const claimEst = claimParentInheritance(estrangedRes.life, estMom);
+  assert.equal(claimEst.life.cash, estrangedRes.life.cash);
+
+  // 6. Relationship-scaled grief happiness loss: up to -50 immediate & -5/yr for 5 yrs at 100% bond
+  assert.equal(getParentDeathHappinessLoss(0), 3);
+  assert.equal(getParentDeathHappinessLoss(100), 50);
+  assert.ok(
+    getParentDeathHappinessLoss(10) < getParentDeathHappinessLoss(50) &&
+      getParentDeathHappinessLoss(50) < getParentDeathHappinessLoss(100),
+    'Parent death happiness loss must increase strictly with relationship strength'
+  );
+  assert.deepEqual(getParentGriefAnnualEffect(0), { annualHappinessLoss: 0, years: 0 });
+  assert.deepEqual(getParentGriefAnnualEffect(100), { annualHappinessLoss: 5, years: 5 });
+  assert.equal(estMom.happinessLoss, getParentDeathHappinessLoss(estMom.relationshipAtDeath));
+  assert.equal(momDeath.happinessLoss, getParentDeathHappinessLoss(momDeath.relationshipAtDeath));
+  assert.ok(
+    (momDeath.happinessLoss ?? 0) > (estMom.happinessLoss ?? 0),
+    'Passing of a close parent (90% bond) must inflict more happiness loss than an estranged parent (8% bond)'
+  );
+  // Compare two identical lives differing only in parent relationship at death
+  const closeGriefLife: LifeState = {
+    ...baseLife,
+    age: 42,
+    stats: { ...baseLife.stats, happiness: 80, health: 80, smarts: 60, looks: 60 },
+    relationships: [
+      { ...mom, age: 89, relationship: 95, netWorth: 10_000, annualIncome: 0 },
+      { ...dad, age: 60, relationship: 80, netWorth: 10_000, annualIncome: 0 },
+    ],
+  };
+  const distantGriefLife: LifeState = {
+    ...closeGriefLife,
+    relationships: [
+      { ...mom, age: 89, relationship: 5, netWorth: 10_000, annualIncome: 0 },
+      { ...dad, age: 60, relationship: 80, netWorth: 10_000, annualIncome: 0 },
+    ],
+  };
+  const closeGriefRes = ageUpOneYear(closeGriefLife, () => 0.01);
+  const distantGriefRes = ageUpOneYear(distantGriefLife, () => 0.01);
+  assert.ok(
+    closeGriefRes.life.stats.happiness < distantGriefRes.life.stats.happiness,
+    'Higher parent relationship must result in strictly lower post-death happiness'
+  );
+  // Verify 5-year annual mourning countdown ticks for 5 years (-5/yr) and expires cleanly
+  let mourningLife: LifeState = {
+    ...baseLife,
+    age: 42,
+    stats: { ...baseLife.stats, happiness: 90, health: 90, smarts: 60, looks: 60 },
+    relationships: [],
+    parentGriefPeriods: [
+      {
+        id: 'grief_test_100',
+        parentName: mom.name,
+        role: 'mother',
+        annualHappinessLoss: 5,
+        yearsRemaining: 5,
+      },
+    ],
+  };
+  for (let yr = 1; yr <= 5; yr++) {
+    const res = ageUpOneYear(
+      { ...mourningLife, stats: { ...mourningLife.stats, happiness: 90 } },
+      () => 0.5
+    );
+    const hasMourningLog = res.life.logs.some(
+      (entry) => entry.age === res.life.age && entry.text.en.includes('-5 Happiness')
+    );
+    assert.ok(hasMourningLog, `Year ${yr} of 5-year mourning must apply -5 Happiness log`);
+    const rem = res.life.parentGriefPeriods?.[0]?.yearsRemaining ?? 0;
+    assert.equal(rem, 5 - yr, `Year ${yr} must leave ${5 - yr} mourning years remaining`);
+    mourningLife = res.life;
+  }
+  assert.equal(
+    mourningLife.parentGriefPeriods?.length ?? 0,
+    0,
+    'Mourning period must expire completely after 5 years'
+  );
+});
+
+test('Suite AH: Reworked Parent Relationship System (Diminished Low-Bond Gains, Rejection & No Cash Spent on Refusal)', () => {
+  // 1. Relationship gain multiplier & rejection chance brackets
+  assert.equal(getParentRelationshipGainMultiplier(80), 1.0);
+  assert.equal(getParentRelationshipGainMultiplier(50), 0.7);
+  assert.equal(getParentRelationshipGainMultiplier(25), 0.4);
+  assert.equal(getParentRelationshipGainMultiplier(10), 0.2);
+
+  assert.equal(getParentRejectionChance(75, 'standard'), 0);
+  assert.equal(getParentRejectionChance(50, 'standard'), 0.15);
+  assert.equal(getParentRejectionChance(50, 'gift', 50), 0.1);
+  assert.equal(getParentRejectionChance(30, 'standard'), 0.45);
+  assert.equal(getParentRejectionChance(30, 'gift', 50), 0.35);
+  assert.equal(getParentRejectionChance(15, 'standard'), 0.7);
+  assert.equal(getParentRejectionChance(15, 'gift', 50), 0.6);
+  assert.equal(getParentRejectionChance(5, 'standard'), 0.85);
+  assert.equal(getParentRejectionChance(5, 'gift', 50), 0.75);
+  // Luxury gift mitigation (-10%)
+  assert.equal(getParentRejectionChance(30, 'gift', 1500), 0.25);
+  assert.equal(getParentRejectionChance(50, 'gift', 1500), 0);
+
+  const baseLife = createNewLife(
+    { ...baseConfig, familyDynamic: 'divorced', stats: { happiness: 70, health: 80, smarts: 70, looks: 70 } },
+    () => 0.5
+  );
+  const mom = baseLife.relationships.find((r) => r.role === 'mother')!;
+  assert.ok(mom);
+
+  // 2. Estranged rejection on standard interaction: 0 rel gain, -3 hap, +3 stress, actedThisYear consumed
+  const estrangedLife: LifeState = {
+    ...baseLife,
+    cash: 10_000,
+    stress: 20,
+    relationships: baseLife.relationships.map((r) =>
+      r.id === mom.id ? { ...r, relationship: 10 } : r
+    ),
+  };
+  const rejStd = interactWithPerson(estrangedLife, mom.id, 'spendTime', () => 0.05);
+  assert.equal(rejStd.tone, 'negative');
+  assert.equal(rejStd.life.relationships.find((r) => r.id === mom.id)!.relationship, 10);
+  assert.equal(rejStd.life.stats.happiness, 67);
+  assert.equal(rejStd.life.stress, 23);
+  assert.equal(rejStd.life.actedThisYear[`social_${mom.id}_spendTime`], true);
+
+  // 3. Rejection on Luxury Gift ($1,500): cash MUST NOT be deducted, -4 hap, +4 stress, 0 rel gain, Mom copy
+  const rejGift = interactWithPerson(estrangedLife, mom.id, 'giftLuxury', () => 0.05);
+  assert.equal(rejGift.tone, 'negative');
+  assert.equal(rejGift.life.cash, 10_000, 'Rejected parent gift must NOT deduct cash');
+  assert.equal(rejGift.life.relationships.find((r) => r.id === mom.id)!.relationship, 10);
+  assert.equal(rejGift.life.stats.happiness, 66);
+  assert.equal(rejGift.life.stress, 24);
+  assert.ok(rejGift.message.en.includes('Mom') && rejGift.message.vi.includes('Mẹ'));
+
+  // 4. Acceptance at low rel (rel=10) yields diminished +2 instead of full +10, while rel=80 yields full +10
+  const accLow = interactWithPerson(estrangedLife, mom.id, 'spendTime', () => 0.99);
+  assert.equal(accLow.tone, 'positive');
+  assert.equal(accLow.life.relationships.find((r) => r.id === mom.id)!.relationship, 12);
+
+  const closeLife: LifeState = {
+    ...baseLife,
+    relationships: baseLife.relationships.map((r) =>
+      r.id === mom.id ? { ...r, relationship: 80 } : r
+    ),
+  };
+  const accHigh = interactWithPerson(closeLife, mom.id, 'spendTime', () => 0.99);
+  assert.equal(accHigh.tone, 'positive');
+  assert.equal(accHigh.life.relationships.find((r) => r.id === mom.id)!.relationship, 90);
+
+  // 5. Insufficient cash on parent gift checks cash BEFORE rng() & uses {usd:...} tokens without hardcoded $
+  let rngCalled = false;
+  const brokeLife: LifeState = { ...estrangedLife, cash: 100 };
+  const brokeGift = interactWithPerson(brokeLife, mom.id, 'giftLuxury', () => {
+    rngCalled = true;
+    return 0.01;
+  });
+  assert.equal(rngCalled, false, 'Insufficient cash check must happen before rolling rejection rng()');
+  assert.equal(brokeGift.tone, 'negative');
+  assert.equal(brokeGift.life.cash, 100);
+  assert.ok(!brokeGift.message.en.includes('$') && !brokeGift.message.vi.includes('$'));
+  assert.ok(brokeGift.message.en.includes('{usd:1500}'));
+});
+
 
 
 

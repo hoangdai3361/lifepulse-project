@@ -25,6 +25,7 @@ import type {
   WorldCrisisId,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface ExpansionActionResult {
   life: LifeState;
@@ -113,10 +114,11 @@ export function applyContradictionResultToTrial(
   };
   if (won) {
     // Collapsing the prosecution's key witness acquits immediately!
+    const acquitHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 12);
     const next: LifeState = {
       ...life,
       pendingTrial: null,
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 12) },
+      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + acquitHapGain) },
       stress: clampStat((life.stress ?? 15) - 18),
     };
     const msg: LocalizedText = {
@@ -126,7 +128,7 @@ export function applyContradictionResultToTrial(
     return {
       life: appendLog(next, msg, 'milestone', 'courtroom'),
       deltas: [
-        { id: makeId('d'), stat: 'happiness', delta: 12 },
+        { id: makeId('d'), stat: 'happiness', delta: acquitHapGain },
         { id: makeId('d'), stat: 'stress', delta: -18 },
       ],
       message: msg,
@@ -262,9 +264,10 @@ export function resolveCourtroomTrial(
   };
 
   if (rng() < winChance) {
+    const winHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 10);
     next = {
       ...next,
-      stats: { ...next.stats, happiness: clampStat(next.stats.happiness + 10) },
+      stats: { ...next.stats, happiness: clampStat(next.stats.happiness + winHapGain) },
       stress: clampStat((next.stress ?? 15) - 16),
       karma: clampStat(next.karma + (defense === 'bribe_judge' ? -12 : 0)),
     };
@@ -283,7 +286,7 @@ export function resolveCourtroomTrial(
             en: `NOT GUILTY! Your defense counsel dismantled the indictment (${trial.chargeTitle.en}).`,
             vi: `VÔ TỘI! Đội ngũ luật sư đã bảo vệ thành công giúp bạn trắng án (${trial.chargeTitle.vi}).`,
           };
-    const deltas: FloatingStatPill[] = [{ id: makeId('d'), stat: 'happiness', delta: 10 }];
+    const deltas: FloatingStatPill[] = [{ id: makeId('d'), stat: 'happiness', delta: winHapGain }];
     if (feeUsd > 0) deltas.push({ id: makeId('d'), stat: 'cash', delta: -feeUsd });
     return {
       life: appendLog(next, msg, 'positive', 'courtroom', feeUsd > 0 ? -feeUsd : undefined),
@@ -403,12 +406,13 @@ export function performPrisonAction(
         title: { en: 'Prison Faction', vi: 'Băng đảng Nhà tù' },
       };
     }
+    const gangHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 6);
     const gangName: LocalizedText = { en: 'Iron Yard Brotherhood', vi: 'Hội Huynh Đệ Sân Sắt' };
     next = {
       ...next,
       prisonState: { ...ps, inGang: true, gangName },
       karma: clampStat(next.karma - 8),
-      stats: { ...next.stats, happiness: clampStat(next.stats.happiness + 6) },
+      stats: { ...next.stats, happiness: clampStat(next.stats.happiness + gangHapGain) },
     };
     const msg: LocalizedText = {
       en: 'Joined the Iron Yard Brotherhood. Inmates won’t dare jump you, though riots carry extra sentence risk.',
@@ -417,7 +421,7 @@ export function performPrisonAction(
     return {
       life: appendLog(next, msg, 'crime', 'prisonGang'),
       deltas: [
-        { id: makeId('d'), stat: 'happiness', delta: 6 },
+        { id: makeId('d'), stat: 'happiness', delta: gangHapGain },
         { id: makeId('d'), stat: 'karma', delta: -8 },
       ],
       message: msg,
@@ -608,6 +612,7 @@ export function resolvePrisonEscape(
     escapeAttempts: 0,
   };
   if (escaped) {
+    const escapeHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 18);
     const currentFame = life.fame ?? { level: 0, sector: null };
     const next: LifeState = {
       ...life,
@@ -615,7 +620,7 @@ export function resolvePrisonEscape(
       isFugitive: true,
       actedThisYear: { ...life.actedThisYear, mutantBreakout: false },
       prisonState: { ...ps, escapeAttempts: ps.escapeAttempts + 1 },
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 18) },
+      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + escapeHapGain) },
       fame: { ...currentFame, level: clampStat(currentFame.level + 6) },
       stress: clampStat((life.stress ?? 15) + 12),
       ...(life.mutant
@@ -634,7 +639,7 @@ export function resolvePrisonEscape(
     };
     return {
       life: appendLog(next, msg, 'milestone', 'prisonEscape'),
-      deltas: [{ id: makeId('d'), stat: 'happiness', delta: 18 }],
+      deltas: [{ id: makeId('d'), stat: 'happiness', delta: escapeHapGain }],
       message: msg,
       tone: 'milestone',
       sound: 'positive',
@@ -710,12 +715,13 @@ export function expungeCriminalRecord(life: LifeState): ExpansionActionResult {
       title,
     };
   }
+  const expungeHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 10);
   const next: LifeState = {
     ...life,
     cash: life.cash - cost,
     criminalRecord: 'none',
     isFugitive: false,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 10) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + expungeHapGain) },
   };
   const msg: LocalizedText = {
     en: 'Court petition granted! Your non-violent criminal record has been formally expunged—corporate and state careers are open again.',
@@ -725,7 +731,7 @@ export function expungeCriminalRecord(life: LifeState): ExpansionActionResult {
     life: appendLog(next, msg, 'milestone', 'expunge', -cost),
     deltas: [
       { id: makeId('d'), stat: 'cash', delta: -cost },
-      { id: makeId('d'), stat: 'happiness', delta: 10 },
+      { id: makeId('d'), stat: 'happiness', delta: expungeHapGain },
     ],
     message: msg,
     tone: 'milestone',
@@ -810,7 +816,7 @@ export function joinIntelligenceAgency(life: LifeState): ExpansionActionResult {
   };
   return {
     life: appendLog(next, msg, 'milestone', 'intelligence'),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 10 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: applyLooksScaledHappinessDelta(life.stats.looks, 10) }],
     message: msg,
     tone: 'milestone',
     sound: 'positive',
@@ -1023,6 +1029,7 @@ export function promoteIntelligenceRank(life: LifeState): ExpansionActionResult 
     { usSalary: nextSpec.usSalary, vnSalary: nextSpec.vnSalary },
     life.countryCode
   );
+  const intelPromoHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 12);
   const next: LifeState = {
     ...life,
     intelligence: {
@@ -1035,7 +1042,7 @@ export function promoteIntelligenceRank(life: LifeState): ExpansionActionResult 
       ? { ...life.career, levelIndex: nextSpec.index, title: nextSpec.title, salary: newSalary }
       : null,
     peakSalary: Math.max(life.peakSalary, newSalary),
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 12) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + intelPromoHapGain) },
   };
   const msg: LocalizedText = {
     en: `Promoted to ${nextSpec.title.en}! Expanded Black Budget & sovereign security clearance unlocked.`,
@@ -1043,7 +1050,7 @@ export function promoteIntelligenceRank(life: LifeState): ExpansionActionResult 
   };
   return {
     life: appendLog(next, msg, 'milestone', 'intelligence'),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 12 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: intelPromoHapGain }],
     message: msg,
     tone: 'milestone',
     sound: 'positive',
@@ -1292,10 +1299,11 @@ export function marryPartnerWithPrenup(
     };
   }
   const relDelta = withPrenup ? -4 : 12;
+  const marryHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 18);
   const next: LifeState = {
     ...life,
     cash: life.cash - prenupFee,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 18) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + marryHapGain) },
     stress: clampStat((life.stress ?? 15) - 10),
     relationships: life.relationships.map((r) =>
       r.id === partnerId
@@ -1320,7 +1328,7 @@ export function marryPartnerWithPrenup(
   return {
     life: appendLog(next, msg, 'milestone', withPrenup ? 'prenup' : 'ring', prenupFee ? -prenupFee : undefined),
     deltas: [
-      { id: makeId('d'), stat: 'happiness', delta: 18 },
+      { id: makeId('d'), stat: 'happiness', delta: marryHapGain },
       ...(prenupFee ? [{ id: makeId('d'), stat: 'cash' as const, delta: -prenupFee }] : []),
     ],
     message: msg,
@@ -1456,11 +1464,12 @@ export function donatePhilanthropy(
     megaprojects: [],
   };
 
+  const philanHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 8);
   let next: LifeState = {
     ...life,
     cash: life.cash - amountUsd,
     karma: clampStat(life.karma + karmaGain),
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 8) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + philanHapGain) },
     stress: clampStat((life.stress ?? 15) - 6),
     softPower: {
       ...sp,
@@ -1495,7 +1504,7 @@ export function donatePhilanthropy(
     deltas: [
       { id: makeId('d'), stat: 'cash', delta: -amountUsd },
       { id: makeId('d'), stat: 'karma', delta: karmaGain },
-      { id: makeId('d'), stat: 'happiness', delta: 8 },
+      { id: makeId('d'), stat: 'happiness', delta: philanHapGain },
     ],
     message: msg,
     tone: 'milestone',
@@ -1622,11 +1631,12 @@ export function investMegaproject(
       title: spec.title,
     };
   }
+  const megaHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 18);
   const next: LifeState = {
     ...life,
     cash: life.cash - spec.costUsd,
     karma: clampStat(life.karma + spec.karmaBonus),
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 18) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + megaHapGain) },
     softPower: {
       ...sp,
       megaprojects: [...sp.megaprojects, projectId],
@@ -1640,7 +1650,7 @@ export function investMegaproject(
     life: appendLog(next, msg, 'milestone', 'megaproject', -spec.costUsd),
     deltas: [
       { id: makeId('d'), stat: 'cash', delta: -spec.costUsd },
-      { id: makeId('d'), stat: 'happiness', delta: 18 },
+      { id: makeId('d'), stat: 'happiness', delta: megaHapGain },
       { id: makeId('d'), stat: 'karma', delta: spec.karmaBonus },
     ],
     message: msg,
@@ -1735,7 +1745,9 @@ export function visitHealthcareTier(
     stats: {
       ...next.stats,
       health: clampStat(next.stats.health + healthGain),
-      happiness: clampStat(next.stats.happiness + 4),
+      happiness: clampStat(
+        next.stats.happiness + applyLooksScaledHappinessDelta(next.stats.looks, 4)
+      ),
     },
     stress: clampStat((next.stress ?? 15) - spec.stressRelief),
     longevityBonusYears: Math.min(40, (next.longevityBonusYears ?? 0) + longevityBonus),

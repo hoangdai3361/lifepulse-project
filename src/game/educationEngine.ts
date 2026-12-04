@@ -54,6 +54,7 @@ import type {
   UniversityTier,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 import { bumpAthleticism } from './sportsInfluencerEngine';
 
 export const MAX_YEARLY_EXTRACURRICULARS = 2;
@@ -757,7 +758,10 @@ export function resolveStudyQuizOutcome(
     : partialPass
     ? 3
     : 1;
-  const happyDelta = fullPass ? (intensity === 'hard' ? 1 : 2) : partialPass ? 0 : -2;
+  const happyDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    fullPass ? (intensity === 'hard' ? 1 : 2) : partialPass ? 0 : -2
+  );
   const healthDelta = intensity === 'hard' ? -2 : 0;
   const stressDelta = intensity === 'hard' ? 8 : 4;
   const rawGpa100Delta = fullPass
@@ -952,9 +956,10 @@ export function skipSchoolGrade(life: LifeState): {
   }
   nextEd.meritScholarshipPct = calculateMeritScholarshipPct(nextEd, life.stats.smarts);
 
+  const skipHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 8);
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'smarts', delta: 4 },
-    { id: makeId('d'), stat: 'happiness', delta: 8 },
+    { id: makeId('d'), stat: 'happiness', delta: skipHapGain },
   ];
 
   const msg: LocalizedText = {
@@ -968,7 +973,7 @@ export function skipSchoolGrade(life: LifeState): {
     stats: {
       ...life.stats,
       smarts: clampStat(life.stats.smarts + 4),
-      happiness: clampStat(life.stats.happiness + 8),
+      happiness: clampStat(life.stats.happiness + skipHapGain),
     },
     education: nextEd,
     logs: [
@@ -1067,9 +1072,10 @@ export function switchK12SchoolTier(
 
   const bracket = life.age <= 14 ? 'middle' : 'high';
   const newSchoolName = spec.countryNames[cc]?.[bracket] ?? spec.name;
+  const switchHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 5);
   const deltas: FloatingStatPill[] = [];
   if (actualCost > 0) deltas.push({ id: makeId('d'), stat: 'cash', delta: -actualCost });
-  deltas.push({ id: makeId('d'), stat: 'happiness', delta: 5 });
+  deltas.push({ id: makeId('d'), stat: 'happiness', delta: switchHapGain });
 
   const msg: LocalizedText = {
     en: `Transferred to ${newSchoolName.en} (${spec.name.en})${
@@ -1083,7 +1089,7 @@ export function switchK12SchoolTier(
   const nextLife: LifeState = {
     ...life,
     cash: life.cash - actualCost,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 5) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + switchHapGain) },
     education: {
       ...ed,
       schoolTier: tier,
@@ -1143,7 +1149,7 @@ export function evaluateHighSchoolPlacementExam(
   const giftedSchoolName = giftedSpec.countryNames[cc]?.high ?? giftedSpec.name;
 
   const smartsDelta = passed ? 6 : 2;
-  const happyDelta = passed ? 8 : -5;
+  const happyDelta = applyLooksScaledHappinessDelta(life.stats.looks, passed ? 8 : -5);
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'smarts', delta: smartsDelta },
     { id: makeId('d'), stat: 'happiness', delta: happyDelta },
@@ -1278,7 +1284,7 @@ export function submitOlympiadAnswer(
     round === 'international' ? 'gold' : round === 'national' ? 'silver' : 'bronze';
   const bonusAdd = round === 'international' ? 15 : round === 'national' ? 12 : 10;
   const smartsDelta = won ? (round === 'international' ? 8 : round === 'national' ? 6 : 4) : 2;
-  const happyDelta = won ? 7 : -3;
+  const happyDelta = applyLooksScaledHappinessDelta(life.stats.looks, won ? 7 : -3);
 
   const nextMedals = [...(life.education.olympiadMedals ?? [])];
   if (won) {
@@ -1618,6 +1624,7 @@ export function performCampusActivity(
     }
   }
 
+  happyDelta = applyLooksScaledHappinessDelta(life.stats.looks, happyDelta);
   const deltas: FloatingStatPill[] = [];
   if (amountUsd) deltas.push({ id: makeId('d'), stat: 'cash', delta: amountUsd });
   if (smartsDelta) deltas.push({ id: makeId('d'), stat: 'smarts', delta: smartsDelta });
@@ -1718,16 +1725,17 @@ export function enrollSemesterExchange(
     };
   }
 
+  const exchangeHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 8);
   const targetCountry = COUNTRIES.find((c) => c.code === targetCountryCode) ?? COUNTRIES[0];
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'smarts', delta: 6 },
-    { id: makeId('d'), stat: 'happiness', delta: 8 },
+    { id: makeId('d'), stat: 'happiness', delta: exchangeHapGain },
   ];
   if (fee > 0) deltas.push({ id: makeId('d'), stat: 'cash', delta: -fee });
 
   const msg: LocalizedText = {
-    en: `Completed a prestigious Semester Exchange in ${targetCountry.name.en}! (+6 Smarts, +8 Happiness, +10 Academic Prestige)`,
-    vi: `Hoàn tất xuất sắc Học kỳ Trao đổi Quốc tế tại ${targetCountry.name.vi}! (+6 Trí tuệ, +8 Hạnh phúc, +10 Uy tín học thuật)`,
+    en: `Completed a prestigious Semester Exchange in ${targetCountry.name.en}! (+6 Smarts, +${exchangeHapGain} Happiness, +10 Academic Prestige)`,
+    vi: `Hoàn tất xuất sắc Học kỳ Trao đổi Quốc tế tại ${targetCountry.name.vi}! (+6 Trí tuệ, +${exchangeHapGain} Hạnh phúc, +10 Uy tín học thuật)`,
   };
 
   const nextLife: LifeState = {
@@ -1736,7 +1744,7 @@ export function enrollSemesterExchange(
     stats: {
       ...life.stats,
       smarts: clampStat(life.stats.smarts + 6),
-      happiness: clampStat(life.stats.happiness + 8),
+      happiness: clampStat(life.stats.happiness + exchangeHapGain),
     },
     education: {
       ...ed,
@@ -1884,9 +1892,10 @@ export function enrollInPostgrad(
   let nextCash = life.cash;
   let nextGov = ed.govStudentLoan ?? 0;
   let nextPriv = ed.privateStudentLoan ?? 0;
+  const postgradHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 6);
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'smarts', delta: 4 },
-    { id: makeId('d'), stat: 'happiness', delta: 6 },
+    { id: makeId('d'), stat: 'happiness', delta: postgradHapGain },
   ];
 
   if (paymentMode === 'cash') {
@@ -1910,7 +1919,7 @@ export function enrollInPostgrad(
     stats: {
       ...life.stats,
       smarts: clampStat(life.stats.smarts + 4),
-      happiness: clampStat(life.stats.happiness + 6),
+      happiness: clampStat(life.stats.happiness + postgradHapGain),
     },
     education: {
       ...ed,
@@ -2004,10 +2013,11 @@ export function submitPhdDefense(
     };
   }
 
+  const phdHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 15);
   const completed = Array.from(new Set([...(ed.completedPostgrads ?? []), 'phd' as const]));
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'smarts', delta: 10 },
-    { id: makeId('d'), stat: 'happiness', delta: 15 },
+    { id: makeId('d'), stat: 'happiness', delta: phdHapGain },
   ];
   const msg: LocalizedText = {
     en: `CONGRATULATIONS, DOCTOR! Passed the 3-Professor Ph.D. Defense (${score}/3)! Tenured & Principal Scientist tracks are now enhanced!`,
@@ -2019,7 +2029,7 @@ export function submitPhdDefense(
     stats: {
       ...life.stats,
       smarts: clampStat(life.stats.smarts + 10),
-      happiness: clampStat(life.stats.happiness + 15),
+      happiness: clampStat(life.stats.happiness + phdHapGain),
     },
     education: {
       ...ed,
@@ -2117,7 +2127,7 @@ export function submitLanguageCertExam(
   }
 
   const smartsGain = tier.topTier ? 4 : 2;
-  const happyGain = tier.topTier ? 6 : 3;
+  const happyGain = applyLooksScaledHappinessDelta(life.stats.looks, tier.topTier ? 6 : 3);
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'cash', delta: -spec.feeUsd },
     { id: makeId('d'), stat: 'smarts', delta: smartsGain },
@@ -2230,7 +2240,7 @@ export function submitProfessionalLicenseExam(
   }
   const passed = correctCount >= 2;
   const smartsDelta = passed ? 4 : 1;
-  const happyDelta = passed ? 8 : -4;
+  const happyDelta = applyLooksScaledHappinessDelta(life.stats.looks, passed ? 8 : -4);
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'cash', delta: -spec.feeUsd },
     { id: makeId('d'), stat: 'smarts', delta: smartsDelta },
@@ -2400,9 +2410,10 @@ export function performAcademicResearch(
     happyGain += 20;
   }
 
+  const scaledHappyGain = applyLooksScaledHappinessDelta(life.stats.looks, happyGain);
   const deltas: FloatingStatPill[] = [
     { id: makeId('d'), stat: 'smarts', delta: smartsGain },
-    { id: makeId('d'), stat: 'happiness', delta: happyGain },
+    { id: makeId('d'), stat: 'happiness', delta: scaledHappyGain },
   ];
   if (wonSciencePrize) {
     deltas.push({ id: makeId('d'), stat: 'cash', delta: 1_000_000 - fee });
@@ -2435,7 +2446,7 @@ export function performAcademicResearch(
     stats: {
       ...life.stats,
       smarts: clampStat(life.stats.smarts + smartsGain),
-      happiness: clampStat(life.stats.happiness + happyGain),
+      happiness: clampStat(life.stats.happiness + scaledHappyGain),
     },
     education: {
       ...ed,
@@ -2562,8 +2573,9 @@ export function requestAlumniHelp(
         supervisorApproval: clampStat((next.career.supervisorApproval ?? 70) + 6),
       };
     }
-    deltas.push({ id: makeId('d'), stat: 'happiness', delta: 4 });
-    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + 4) };
+    const refHapGain = applyLooksScaledHappinessDelta(next.stats.looks, 4);
+    deltas.push({ id: makeId('d'), stat: 'happiness', delta: refHapGain });
+    next.stats = { ...next.stats, happiness: clampStat(next.stats.happiness + refHapGain) };
     msg = {
       en: `${contact.name} sent an internal executive referral (+25% next job interview odds & +6% Supervisor Approval)!`,
       vi: `${contact.name} đã gửi thư giới thiệu nội bộ (+25% tỷ lệ trúng tuyển công việc tiếp theo & +6% Tín nhiệm sếp)!`,
@@ -2695,7 +2707,10 @@ export function performExtracurricularAction(
 
   const outcome = pickWeightedOutcome(`extra_${activityId}`);
   const smartsDelta = outcome.delta.smarts ?? spec.smartsDelta ?? 0;
-  const happinessDelta = outcome.delta.happiness ?? spec.happinessDelta ?? 0;
+  const happinessDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    outcome.delta.happiness ?? spec.happinessDelta ?? 0
+  );
   const healthDelta = outcome.delta.health ?? spec.healthDelta ?? 0;
   const karmaDelta = outcome.delta.karma ?? 0;
   const scoreGain = outcome.extraScoreDelta ?? spec.scoreGain;

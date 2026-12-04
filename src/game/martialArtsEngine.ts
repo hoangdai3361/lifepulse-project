@@ -26,6 +26,7 @@ import type {
   DisappointmentPopupKind,
 } from '../types';
 import { clampStat, getYearlyActionCount, makeId, withIncrementedYearlyAction } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface MartialActionResult {
   life: LifeState;
@@ -328,7 +329,9 @@ export function enrollMartialDiscipline(
     cash: life.cash - tuitionUsd,
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 3),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 3)
+      ),
     },
     martialArtsProfile: nextProfile,
     martialArts: syncLegacyMartialArtsSummary(life, nextProfile),
@@ -474,7 +477,9 @@ export function trainMartialDiscipline(
     stats: {
       ...life.stats,
       health: clampStat(life.stats.health + 4),
-      happiness: clampStat(life.stats.happiness + 3),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 3)
+      ),
     },
     athleticism: clampStat((life.athleticism ?? 35) + 4),
     martialArtsProfile: nextProfile,
@@ -596,7 +601,10 @@ export function resolveMartialTournamentRun(
     cash: life.cash + prizeUsd,
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (won ? (wonGlobal ? 24 : 12) : -6)),
+      happiness: clampStat(
+        life.stats.happiness +
+          (won ? applyLooksScaledHappinessDelta(life.stats.looks, wonGlobal ? 24 : 12) : -6)
+      ),
       health: clampStat(life.stats.health + (won ? -3 : -8)),
     },
     athleticism: clampStat((life.athleticism ?? 35) + (won ? 6 : 2)),
@@ -878,7 +886,9 @@ export function trainAndAcceptTournamentInvitation(
     stats: {
       ...life.stats,
       health: clampStat(life.stats.health + 4),
-      happiness: clampStat(life.stats.happiness + 4),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 4)
+      ),
     },
     athleticism: clampStat((life.athleticism ?? 35) + 5),
     martialArtsProfile: nextProfile,

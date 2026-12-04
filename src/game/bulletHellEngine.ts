@@ -29,6 +29,7 @@ import {
   makeId,
   withIncrementedYearlyAction,
 } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 import { ensureMutantState } from './mutantEngine';
 
 export const BULLET_HELL_WAVE_REWARD_ACTION_KEY = 'bullet_hell_wave_reward';
@@ -1036,7 +1037,9 @@ export function resolveBulletHellOutcome(
       stats: {
         ...life.stats,
         health: clampStat(life.stats.health + healthRestore),
-        happiness: clampStat(life.stats.happiness + 10),
+        happiness: clampStat(
+          life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 10)
+        ),
       },
       mutant: {
         ...m,

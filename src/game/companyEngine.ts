@@ -54,6 +54,7 @@ import {
   makeId,
   withIncrementedYearlyAction,
 } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface CompanyActionOutcome {
   life: LifeState;
@@ -1992,7 +1993,9 @@ export function sellCompanyOutright(life: LifeState): CompanyActionOutcome {
     company: null,
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (netProceeds > 0 ? 12 : -4)),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, netProceeds > 0 ? 12 : -4)
+      ),
     },
   };
 
@@ -2047,7 +2050,12 @@ export function resolveCorporateDilemma(
         formerCareers: life.career ? [...life.formerCareers, life.career.title] : life.formerCareers,
         career: null,
         company: null,
-        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 14) },
+        stats: {
+          ...life.stats,
+          happiness: clampStat(
+            life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 14)
+          ),
+        },
       },
       cashDeltaPersonal: ownerNet,
       message: {
@@ -2294,7 +2302,9 @@ export function repayBankruptcyDebt(
       personalCredibility: nextCred,
       stats: {
         ...life.stats,
-        happiness: clampStat(life.stats.happiness + (cleared ? 12 : 3)),
+        happiness: clampStat(
+          life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, cleared ? 12 : 3)
+        ),
       },
       stress: clampStat(life.stress - (cleared ? 18 : 5)),
     },
@@ -2699,7 +2709,12 @@ export function takeCompanyPublicIpo(
 
   const next: LifeState = {
     ...life,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 18) },
+    stats: {
+      ...life.stats,
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 18)
+      ),
+    },
     company: {
       ...co,
       isPublic: true,
@@ -3140,7 +3155,9 @@ export function foundStartupCompany(
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 12),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 12)
+      ),
     },
   };
 
@@ -3309,7 +3326,9 @@ export function buyoutExistingCompany(
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 14),
+      happiness: clampStat(
+        life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 14)
+      ),
     },
   };
 
@@ -3518,7 +3537,11 @@ export function launchFlagshipProduct(
     stats: {
       ...life.stats,
       happiness: clampStat(
-        life.stats.happiness + (reception === 'viral_hit' ? 12 : reception === 'steady' ? 4 : -10)
+        life.stats.happiness +
+          applyLooksScaledHappinessDelta(
+            life.stats.looks,
+            reception === 'viral_hit' ? 12 : reception === 'steady' ? 4 : -10
+          )
       ),
     },
   };

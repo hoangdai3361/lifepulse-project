@@ -20,6 +20,7 @@ import {
   resolveProSportId,
 } from './sportsInfluencerEngine';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface FameRoyaltyActionResult {
   life: LifeState;
@@ -401,6 +402,7 @@ export function performRoyalDuty(
 
   if (actionId === 'abdicate') {
     const residualPop = Math.max(25, Math.round(getEffectivePopularity(life) * 0.72));
+    const abdicateHap = applyLooksScaledHappinessDelta(life.stats.looks, 8);
     const next: LifeState = {
       ...life,
       popularity: residualPop,
@@ -410,7 +412,7 @@ export function performRoyalDuty(
         abdicated: true,
         sovereignGrantUsd: 0,
       },
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 8) },
+      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + abdicateHap) },
     };
     const msg: LocalizedText = {
       en: 'Formally stepped back from Royal duties and the Sovereign Grant. You retain residual fame and are free to pursue private ventures or move abroad.',
@@ -418,7 +420,7 @@ export function performRoyalDuty(
     };
     return {
       life: appendLog(next, msg, 'milestone', 'abdicate'),
-      deltas: [{ id: makeId('d'), stat: 'happiness', delta: 8 }],
+      deltas: [{ id: makeId('d'), stat: 'happiness', delta: abdicateHap }],
       message: msg,
       tone: 'milestone',
       sound: 'click',
@@ -446,6 +448,10 @@ export function performRoyalDuty(
 
   const out = spec.outcomes[Math.floor(rng() * spec.outcomes.length)] ?? spec.outcomes[0];
   const nextPop = clampStat(getEffectivePopularity(life) + out.popDelta);
+  const royalHapDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    out.happinessDelta ?? 0
+  );
   const next: LifeState = {
     ...life,
     popularity: nextPop,
@@ -461,13 +467,13 @@ export function performRoyalDuty(
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (out.happinessDelta ?? 0)),
+      happiness: clampStat(life.stats.happiness + royalHapDelta),
     },
   };
   return {
     life: appendLog(next, out.text, out.popDelta >= 0 ? 'positive' : 'negative', spec.icon),
-    deltas: out.happinessDelta
-      ? [{ id: makeId('d'), stat: 'happiness', delta: out.happinessDelta }]
+    deltas: royalHapDelta
+      ? [{ id: makeId('d'), stat: 'happiness', delta: royalHapDelta }]
       : [],
     message: out.text,
     tone: out.popDelta >= 0 ? 'positive' : 'negative',
@@ -699,7 +705,10 @@ export function performAthleteAction(
       stats: {
         ...life.stats,
         health: clampStat(life.stats.health + (out.happinessDelta && out.happinessDelta < 0 ? -4 : 5)),
-        happiness: clampStat(life.stats.happiness + (out.happinessDelta ?? 0)),
+        happiness: clampStat(
+          life.stats.happiness +
+            applyLooksScaledHappinessDelta(life.stats.looks, out.happinessDelta ?? 0)
+        ),
       },
     };
     return {
@@ -727,6 +736,10 @@ export function performAthleteAction(
     const nextRank = ATHLETE_RANKS[nextRankIdx];
     const nextLeague = getLeagueForSportRank(resolveProSportId(ath.disciplineId), life.countryCode, nextRankIdx);
     const prizeUsd = Math.round(scaleUsUsdForCountry(out.cashDeltaUsd ?? 0, life.countryCode));
+    const champHapDelta = applyLooksScaledHappinessDelta(
+      life.stats.looks,
+      out.happinessDelta ?? 0
+    );
     const next: LifeState = {
       ...life,
       cash: life.cash + prizeUsd,
@@ -747,13 +760,13 @@ export function performAthleteAction(
             salary: scaleUsUsdForCountry(nextRank.baseUsSalary, life.countryCode),
           }
         : life.career,
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + (out.happinessDelta ?? 0)) },
+      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + champHapDelta) },
     };
     return {
       life: appendLog(next, out.text, wonMajor ? 'milestone' : 'positive', 'championshipCup', prizeUsd),
       deltas: [
         { id: makeId('d'), stat: 'cash', delta: prizeUsd },
-        { id: makeId('d'), stat: 'happiness', delta: out.happinessDelta ?? 0 },
+        { id: makeId('d'), stat: 'happiness', delta: champHapDelta },
       ],
       message: out.text,
       tone: wonMajor ? 'milestone' : 'positive',
@@ -816,7 +829,10 @@ export function performAthleteAction(
     stats: {
       ...life.stats,
       health: clampStat(life.stats.health - hpLoss),
-      happiness: clampStat(life.stats.happiness + (out.happinessDelta ?? 0)),
+      happiness: clampStat(
+        life.stats.happiness +
+          applyLooksScaledHappinessDelta(life.stats.looks, out.happinessDelta ?? 0)
+      ),
     },
   };
   return {
@@ -1151,15 +1167,22 @@ export function performCelebrityAction(
       : life.career,
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (out.happinessDelta ?? 0)),
+      happiness: clampStat(
+        life.stats.happiness +
+          applyLooksScaledHappinessDelta(life.stats.looks, out.happinessDelta ?? 0)
+      ),
     },
   };
 
+  const celebHapDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    out.happinessDelta ?? 0
+  );
   return {
     life: appendLog(next, out.text, out.popDelta >= 0 ? 'positive' : 'negative', meta.icon, rawCash || undefined),
     deltas: [
       ...(rawCash !== 0 ? [{ id: makeId('d'), stat: 'cash' as const, delta: rawCash }] : []),
-      ...(out.happinessDelta ? [{ id: makeId('d'), stat: 'happiness' as const, delta: out.happinessDelta }] : []),
+      ...(celebHapDelta ? [{ id: makeId('d'), stat: 'happiness' as const, delta: celebHapDelta }] : []),
     ],
     message: out.text,
     tone: out.popDelta >= 0 ? 'positive' : 'negative',

@@ -32,6 +32,28 @@ import { NpcAvatar } from '../PlayerAvatar';
 import { RivalsPanel } from '../RivalsPanel';
 import { type ActionDrawerProps, SocialActionBtn } from './shared';
 
+function getParentBondStatusBadge(relationship: number): {
+  label: { en: string; vi: string };
+  className: string;
+} {
+  if (relationship < 30) {
+    return {
+      label: { en: 'Estranged', vi: 'Xa cách' },
+      className: 'bg-rose-100 border-rose-200 text-rose-800',
+    };
+  }
+  if (relationship < 70) {
+    return {
+      label: { en: 'Strained', vi: 'Rạn nứt' },
+      className: 'bg-amber-100 border-amber-200 text-amber-800',
+    };
+  }
+  return {
+    label: { en: 'Close', vi: 'Thân thiết' },
+    className: 'bg-emerald-100 border-emerald-200 text-emerald-800',
+  };
+}
+
 export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
   life,
   lang,
@@ -155,6 +177,17 @@ export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
                   )}
                 </div>
               )}
+              {isParent && selectedPerson.alive && (() => {
+                const badge = getParentBondStatusBadge(selectedPerson.relationship);
+                return (
+                  <div
+                    data-testid="parent-bond-status-badge"
+                    className={`mt-1.5 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${badge.className}`}
+                  >
+                    {l(badge.label, lang)}
+                  </div>
+                );
+              })()}
               {selectedPerson.role === 'spouse' && selectedPerson.alive && (
                 <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
                   {selectedPerson.stayAtHomeParent
@@ -957,6 +990,16 @@ export const RelationshipsPanel: React.FC<ActionDrawerProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
                         <span className="truncate">{person.name}</span>
+                        {isParent && person.alive && (() => {
+                          const badge = getParentBondStatusBadge(person.relationship);
+                          return (
+                            <span
+                              className={`px-1.5 py-0.5 rounded border text-[9px] font-extrabold shrink-0 ${badge.className}`}
+                            >
+                              {l(badge.label, lang)}
+                            </span>
+                          );
+                        })()}
                         {person.role === 'spouse' && person.alive && (
                           <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-[9px] font-extrabold text-emerald-800 shrink-0">
                             {person.stayAtHomeParent

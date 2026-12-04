@@ -16,6 +16,7 @@ import type {
   MutantArchetype,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 import { createInitialMutantState } from './mutantEngine';
 
 export interface SpecialActionResult {
@@ -101,10 +102,11 @@ export function joinTheDirectorate(life: LifeState): SpecialActionResult {
     proxyWarsTriggered: 0,
     chimeraActionTaken: 'none',
   };
+  const cabalHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 8);
   const next: LifeState = {
     ...life,
     cabal: nextCabal,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 8) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + cabalHapGain) },
   };
   const msg: LocalizedText = {
     en: 'An unmarked obsidian envelope arrived at midnight. Welcome to The Directorate—the world’s levers are now yours.',
@@ -112,7 +114,7 @@ export function joinTheDirectorate(life: LifeState): SpecialActionResult {
   };
   return {
     life: appendLog(next, msg, 'milestone', 'cabal'),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 8 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: cabalHapGain }],
     message: msg,
     tone: 'milestone',
     sound: 'positive',
@@ -454,12 +456,13 @@ export function resolveBlackMarketAuction(
     nextBm.mutagenSerums = bm.mutagenSerums + 1;
   }
 
+  const auctionHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 8);
   const next: LifeState = {
     ...life,
     cash: life.cash - cleanBid,
     karma: clampStat(life.karma - 5),
     blackMarket: nextBm,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 8) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + auctionHapGain) },
   };
 
   const msg: LocalizedText = {
@@ -471,7 +474,7 @@ export function resolveBlackMarketAuction(
     life: appendLog(next, msg, 'milestone', icon, -cleanBid),
     deltas: [
       { id: makeId('d'), stat: 'cash', delta: -cleanBid },
-      { id: makeId('d'), stat: 'happiness', delta: 8 },
+      { id: makeId('d'), stat: 'happiness', delta: auctionHapGain },
     ],
     message: msg,
     tone: 'milestone',

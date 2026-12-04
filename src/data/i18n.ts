@@ -2504,6 +2504,10 @@ export const UI_DICT = {
     en: 'Looks Rating',
     vi: 'Chỉ số Ngoại hình',
   },
+  avatarMoodStatLabel: {
+    en: 'Mood',
+    vi: 'Tâm trạng',
+  },
   avatarTierLabel: {
     en: 'Tier',
     vi: 'Hạng nhan sắc',
@@ -2540,13 +2544,17 @@ export const UI_DICT = {
     en: 'Average',
     vi: 'Trung bình',
   },
+  avatarTierBelowAverage: {
+    en: 'Below Average',
+    vi: 'Dưới trung bình',
+  },
   avatarTierUgly: {
     en: 'Ugly',
-    vi: 'Kém sắc',
+    vi: 'Xấu xí',
   },
   avatarTierDeformed: {
-    en: 'Deformed / Inhuman',
-    vi: 'Biến dạng / Phi nhân',
+    en: 'Severely Unattractive',
+    vi: 'Rất Kém Sắc',
   },
   avatarStageBaby: {
     en: 'Infant (0–3)',

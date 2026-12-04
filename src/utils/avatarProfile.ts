@@ -26,6 +26,23 @@ export type AvatarLooksTier =
   | 'ugly'
   | 'deformed_inhuman';
 
+export type LooksAvatarTier =
+  | 'severely_unattractive'
+  | 'ugly'
+  | 'below_average'
+  | 'average'
+  | 'attractive'
+  | 'model'
+  | 'stacy_chad';
+
+export type HappinessAvatarTier =
+  | 'severely_depressed'
+  | 'depressed'
+  | 'gloomy'
+  | 'content'
+  | 'happy'
+  | 'euphoric';
+
 export type AvatarHairStyle =
   | 'baby_curl'
   | 'child_playful'
@@ -61,6 +78,7 @@ export interface AvatarProfileSeedInput {
   skinTone?: SkinToneId;
   hairColor?: HairColorId;
   eyeColor?: EyeColorId;
+  happiness?: number;
   isPrison?: boolean;
   isRoyal?: boolean;
   isMutant?: boolean;
@@ -141,6 +159,7 @@ export interface AvatarVisualProfile {
   gender: Gender;
   age: number;
   looks: number;
+  happiness: number;
   race: AvatarRaceId;
   raceLabel: LocalizedText;
   skinTone: SkinToneId;
@@ -151,6 +170,10 @@ export interface AvatarVisualProfile {
   eyeColorLabel: LocalizedText;
   ageStage: AvatarAgeStage;
   looksTier: AvatarLooksTier;
+  looksAvatarTier: LooksAvatarTier;
+  looksAvatarLabel: LocalizedText;
+  happinessTier: HappinessAvatarTier;
+  happinessLabel: LocalizedText;
   tierLabel: LocalizedText;
   stageLabel: LocalizedText;
   hairStyle: AvatarHairStyle;
@@ -763,6 +786,67 @@ export function resolveAvatarLooksTier(looks: number): AvatarLooksTier {
   return 'deformed_inhuman';
 }
 
+export function getLooksAvatarTier(looks: number): LooksAvatarTier {
+  const clamped = Number.isFinite(looks) ? Math.max(0, Math.min(100, Math.round(looks))) : 50;
+  if (clamped < 10) return 'severely_unattractive';
+  if (clamped < 25) return 'ugly';
+  if (clamped < 45) return 'below_average';
+  if (clamped < 55) return 'average';
+  if (clamped < 70) return 'attractive';
+  if (clamped < 90) return 'model';
+  return 'stacy_chad';
+}
+
+export function getLooksAvatarTierLabel(tier: LooksAvatarTier, gender: Gender): LocalizedText {
+  switch (tier) {
+    case 'stacy_chad':
+      if (gender === 'male') return { en: 'Chad', vi: 'Cực phẩm (Chad)' };
+      if (gender === 'female') return { en: 'Stacy', vi: 'Cực phẩm (Stacy)' };
+      return { en: 'Iconic Beauty', vi: 'Đỉnh cao Cực phẩm' };
+    case 'model':
+      return { en: 'Model Level', vi: 'Chuẩn người mẫu' };
+    case 'attractive':
+      return { en: 'Attractive', vi: 'Thu hút' };
+    case 'average':
+      return { en: 'Average', vi: 'Trung bình' };
+    case 'below_average':
+      return { en: 'Below Average', vi: 'Dưới trung bình' };
+    case 'ugly':
+      return { en: 'Ugly', vi: 'Xấu xí' };
+    case 'severely_unattractive':
+      return { en: 'Severely Unattractive', vi: 'Rất kém sắc' };
+  }
+}
+
+export function getHappinessAvatarTier(happiness: number): HappinessAvatarTier {
+  const clamped = Number.isFinite(happiness)
+    ? Math.max(0, Math.min(100, Math.round(happiness)))
+    : 60;
+  if (clamped <= 10) return 'severely_depressed';
+  if (clamped <= 30) return 'depressed';
+  if (clamped <= 50) return 'gloomy';
+  if (clamped <= 70) return 'content';
+  if (clamped <= 90) return 'happy';
+  return 'euphoric';
+}
+
+export function getHappinessTierLabel(tier: HappinessAvatarTier): LocalizedText {
+  switch (tier) {
+    case 'severely_depressed':
+      return { en: 'Severely Depressed', vi: 'Trầm cảm nặng' };
+    case 'depressed':
+      return { en: 'Depressed', vi: 'Trầm cảm' };
+    case 'gloomy':
+      return { en: 'Gloomy', vi: 'U sầu' };
+    case 'content':
+      return { en: 'Content', vi: 'Bình thường' };
+    case 'happy':
+      return { en: 'Happy', vi: 'Vui vẻ' };
+    case 'euphoric':
+      return { en: 'Euphoric', vi: 'Hạnh phúc tột độ' };
+  }
+}
+
 export function getAvatarTierLabel(tier: AvatarLooksTier, gender: Gender): LocalizedText {
   switch (tier) {
     case 'chad_stacy':
@@ -845,9 +929,17 @@ export function getAvatarVisualProfile(
     gender === 'male' || gender === 'female' || gender === 'nonbinary' ? gender : 'male';
   const safeAge = Number.isFinite(age) ? Math.max(0, Math.floor(age)) : 0;
   const safeLooks = Number.isFinite(looks) ? Math.max(0, Math.min(100, Math.round(looks))) : 50;
+  const safeHappiness =
+    typeof options?.happiness === 'number' && Number.isFinite(options.happiness)
+      ? Math.max(0, Math.min(100, Math.round(options.happiness)))
+      : 60;
 
   const ageStage = resolveAvatarAgeStage(safeAge);
   const looksTier = resolveAvatarLooksTier(safeLooks);
+  const looksAvatarTier = getLooksAvatarTier(safeLooks);
+  const looksAvatarLabel = getLooksAvatarTierLabel(looksAvatarTier, safeGender);
+  const happinessTier = getHappinessAvatarTier(safeHappiness);
+  const happinessLabel = getHappinessTierLabel(happinessTier);
   const countryKey =
     options?.countryCode &&
     Object.prototype.hasOwnProperty.call(COUNTRY_APPEARANCE_BRANCHES, options.countryCode)
@@ -1029,6 +1121,7 @@ export function getAvatarVisualProfile(
     gender: safeGender,
     age: safeAge,
     looks: safeLooks,
+    happiness: safeHappiness,
     race,
     raceLabel: raceSpec.label,
     skinTone,
@@ -1039,6 +1132,10 @@ export function getAvatarVisualProfile(
     eyeColorLabel: baseEyeSpec.label,
     ageStage,
     looksTier,
+    looksAvatarTier,
+    looksAvatarLabel,
+    happinessTier,
+    happinessLabel,
     tierLabel: getAvatarTierLabel(looksTier, safeGender),
     stageLabel: getAvatarStageLabel(ageStage),
     hairStyle: resolveHairStyle(safeGender, ageStage, looksTier),
@@ -1060,24 +1157,29 @@ export function getAvatarVisualProfile(
     hasLuminousAura: looksTier === 'chad_stacy' || status.isGod,
     hasEerieBackdrop: false,
     hasChiseledCheekbones:
-      (looksTier === 'chad_stacy' || looksTier === 'model') &&
+      (looksAvatarTier === 'stacy_chad' || looksAvatarTier === 'model') &&
       ageStage !== 'baby' &&
       ageStage !== 'child',
     hasFacialHair,
     hasAcneOrBraces: ageStage === 'teen' && safeLooks < 45,
     hasReadingGlasses: ageStage === 'senior' && (seedHash % 3 !== 0),
     hasEyeBags:
-      looksTier === 'ugly' ||
-      looksTier === 'deformed_inhuman' ||
+      looksAvatarTier === 'ugly' ||
+      looksAvatarTier === 'severely_unattractive' ||
+      looksAvatarTier === 'below_average' ||
       ageStage === 'elderly' ||
-      (looksTier === 'average' && ageStage === 'middle_aged'),
+      (looksAvatarTier === 'average' && ageStage === 'middle_aged'),
     hasWrinkles,
     hasBlemishes:
-      looksTier === 'ugly' ||
-      looksTier === 'deformed_inhuman' ||
+      looksAvatarTier === 'ugly' ||
+      looksAvatarTier === 'severely_unattractive' ||
+      looksAvatarTier === 'below_average' ||
       (ageStage === 'teen' && safeLooks < 45),
     hasSevereScarsAndLumps: false,
-    hasAsymmetricFace: looksTier === 'ugly' || looksTier === 'deformed_inhuman',
+    hasAsymmetricFace:
+      looksTier === 'ugly' ||
+      looksTier === 'deformed_inhuman' ||
+      looksAvatarTier === 'below_average',
     hasPacifier: ageStage === 'baby',
     status,
     seedHash,
@@ -1102,6 +1204,7 @@ export function extractAvatarPropsFromLife(life: LifeState): AvatarProfileSeedIn
     skinTone: life.skinTone,
     hairColor: life.hairColor,
     eyeColor: life.eyeColor,
+    happiness: life.stats.happiness,
     isPrison: life.prisonYearsLeft > 0,
     isRoyal: Boolean(life.royalty?.isRoyal),
     isMutant: Boolean(life.isMutant) && !life.godhood?.active,

@@ -439,7 +439,36 @@ export type ActionIconName =
   | 'fleaMarketTreasure'
   | 'liveAuditionSpotlight'
   | 'vipElevatorPitch'
-  | 'school_gym_bully_badge';
+  | 'school_gym_bully_badge'
+  | 'parentMemorial';
+
+export interface ParentDeathEvent {
+  id: string;
+  personId: string;
+  name: string;
+  role: 'mother' | 'father';
+  ageAtDeath: number;
+  causeOfDeath: LocalizedText;
+  relationshipAtDeath: number;
+  happinessLoss?: number;
+  annualHappinessLoss?: number;
+  griefYears?: number;
+  grossEstateUsd: number;
+  countryCode: string;
+  taxRate: number;
+  taxAmountUsd: number;
+  netInheritanceUsd: number;
+  disinherited: boolean;
+  disinheritedReason?: 'estranged' | 'zero_estate';
+}
+
+export interface ParentGriefPeriod {
+  id: string;
+  parentName: string;
+  role: 'mother' | 'father';
+  annualHappinessLoss: number;
+  yearsRemaining: number;
+}
 
 export type FamilyDynamicType =
   | 'loving'
@@ -2008,6 +2037,7 @@ export interface LifeState {
   godhood?: GodhoodState | null;
   medicalInjuries?: MedicalInjury[];
   scheduledStoryArcs?: ScheduledStoryArc[];
+  parentGriefPeriods?: ParentGriefPeriod[];
   poltergeistCurseYears?: number;
   lastSpecialEncounterAge?: number;
   lastMultiStageEventAge?: number;

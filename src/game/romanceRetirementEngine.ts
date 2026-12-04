@@ -27,6 +27,7 @@ import type {
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
 import { pickDefaultAppearanceForCountry } from '../utils/avatarProfile';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface RomanceRetirementResult {
   life: LifeState;
@@ -245,15 +246,16 @@ export function startDatingCandidate(
     en: `Started dating ${candidate.name} (${candidate.occupation.en}).`,
     vi: `Bắt đầu hẹn hò cùng ${candidate.name} (${candidate.occupation.vi}).`,
   };
+  const startHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 8);
   const next: LifeState = {
     ...life,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 8) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + startHapGain) },
     relationships: [newPartner, ...life.relationships],
   };
 
   return {
     life: appendLog(next, msg, 'positive', 'findLove'),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 8 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: startHapGain }],
     message: msg,
     tone: 'positive',
     sound: 'positive',
@@ -342,13 +344,17 @@ export function performDatingAction(
     };
   }
 
+  const actionHapDelta = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    outcome.statDelta.happiness ?? 0
+  );
   const next: LifeState = {
     ...life,
     cash: life.cash - cost,
     actedThisYear: { ...life.actedThisYear, [key]: true },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + (outcome.statDelta.happiness ?? 0)),
+      happiness: clampStat(life.stats.happiness + actionHapDelta),
       health: clampStat(life.stats.health + (outcome.statDelta.health ?? 0)),
       smarts: clampStat(life.stats.smarts + (outcome.statDelta.smarts ?? 0)),
     },
@@ -361,8 +367,8 @@ export function performDatingAction(
 
   const deltas: FloatingStatPill[] = [];
   if (cost > 0) deltas.push({ id: makeId('d'), stat: 'cash', delta: -cost });
-  if (outcome.statDelta.happiness) {
-    deltas.push({ id: makeId('d'), stat: 'happiness', delta: outcome.statDelta.happiness });
+  if (actionHapDelta) {
+    deltas.push({ id: makeId('d'), stat: 'happiness', delta: actionHapDelta });
   }
 
   return {
@@ -577,13 +583,14 @@ export function completeWeddingAndPrenup(
       ? clampStat(life.popularity + Math.round(tier.prestigeBonus * 0.4))
       : life.popularity;
 
+  const weddingHapGain = applyLooksScaledHappinessDelta(life.stats.looks, tier.happinessBonus);
   const next: LifeState = {
     ...life,
     cash: life.cash - totalCost,
     popularity: nextPop,
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + tier.happinessBonus),
+      happiness: clampStat(life.stats.happiness + weddingHapGain),
     },
     stress: clampStat((life.stress ?? 15) - 10),
     relationships: life.relationships.map((p) =>
@@ -614,7 +621,7 @@ export function completeWeddingAndPrenup(
     life: appendLog(next, msg, 'milestone', 'weddingTier', -totalCost),
     deltas: [
       { id: makeId('d'), stat: 'cash', delta: -totalCost },
-      { id: makeId('d'), stat: 'happiness', delta: tier.happinessBonus },
+      { id: makeId('d'), stat: 'happiness', delta: weddingHapGain },
     ],
     message: msg,
     tone: 'milestone',
@@ -830,9 +837,10 @@ export function promoteToBestFriend(
     };
   }
 
+  const bffHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 5);
   const next: LifeState = {
     ...life,
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 5) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + bffHapGain) },
     relationships: life.relationships.map((p) =>
       p.id === friendId
         ? { ...p, isBestFriend: true, relationship: Math.max(85, p.relationship) }
@@ -845,7 +853,7 @@ export function promoteToBestFriend(
   };
   return {
     life: appendLog(next, msg, 'positive', 'bestFriend'),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 5 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: bffHapGain }],
     message: msg,
     tone: 'positive',
     sound: 'positive',
@@ -959,6 +967,7 @@ export function retireWithPension(life: LifeState): RomanceRetirementResult {
     alimonyYearsLeft: 0,
   };
 
+  const retireHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 12);
   const next: LifeState = {
     ...life,
     company: null,
@@ -989,7 +998,7 @@ export function retireWithPension(life: LifeState): RomanceRetirementResult {
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 12),
+      happiness: clampStat(life.stats.happiness + retireHapGain),
       health: clampStat(life.stats.health + 5),
     },
     stress: clampStat((life.stress ?? 20) - 25),
@@ -1008,7 +1017,7 @@ export function retireWithPension(life: LifeState): RomanceRetirementResult {
   return {
     life: appendLog(next, msg, 'milestone', 'retire'),
     deltas: [
-      { id: makeId('d'), stat: 'happiness', delta: 12 },
+      { id: makeId('d'), stat: 'happiness', delta: retireHapGain },
       { id: makeId('d'), stat: 'health', delta: 5 },
     ],
     message: msg,
@@ -1060,13 +1069,14 @@ export function downsizeResidence(life: LifeState): RomanceRetirementResult {
     homelessYears: 0,
   };
 
+  const downsizeHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 6);
   const next: LifeState = {
     ...life,
     cash: life.cash + liquidatedCash,
     assets: nextAssets,
     housing: nextHousing,
     stress: clampStat((life.stress ?? 20) - 14),
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 6) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + downsizeHapGain) },
   };
 
   const msg: LocalizedText =
@@ -1084,7 +1094,7 @@ export function downsizeResidence(life: LifeState): RomanceRetirementResult {
     life: appendLog(next, msg, 'positive', 'downsizeHome', liquidatedCash || undefined),
     deltas: [
       ...(liquidatedCash > 0 ? [{ id: makeId('d'), stat: 'cash' as const, delta: liquidatedCash }] : []),
-      { id: makeId('d'), stat: 'happiness', delta: 6 },
+      { id: makeId('d'), stat: 'happiness', delta: downsizeHapGain },
     ],
     message: msg,
     tone: 'positive',
@@ -1155,10 +1165,11 @@ export function mentorChosenHeir(
     careerTrackBonus: false,
   };
 
+  const mentorHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 6);
   const next: LifeState = {
     ...life,
     actedThisYear: { ...life.actedThisYear, [key]: true },
-    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 6) },
+    stats: { ...life.stats, happiness: clampStat(life.stats.happiness + mentorHapGain) },
     relationships: life.relationships.map((p) =>
       p.id === childId
         ? {
@@ -1178,7 +1189,7 @@ export function mentorChosenHeir(
 
   return {
     life: appendLog(next, outcome.text, 'milestone', 'mentorHeir'),
-    deltas: [{ id: makeId('d'), stat: 'happiness', delta: 6 }],
+    deltas: [{ id: makeId('d'), stat: 'happiness', delta: mentorHapGain }],
     message: outcome.text,
     tone: 'milestone',
     sound: 'positive',
@@ -1264,12 +1275,13 @@ export function writeAndPublishMemoir(
   }
 
   const nextProgress = prevSenior.memoirProgress + 1;
+  const draftHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 4);
   if (nextProgress < 2) {
     const next: LifeState = {
       ...life,
       actedThisYear: { ...life.actedThisYear, write_memoir: true },
       seniorLife: { ...prevSenior, memoirProgress: nextProgress },
-      stats: { ...life.stats, smarts: clampStat(life.stats.smarts + 3), happiness: clampStat(life.stats.happiness + 4) },
+      stats: { ...life.stats, smarts: clampStat(life.stats.smarts + 3), happiness: clampStat(life.stats.happiness + draftHapGain) },
     };
     const msg: LocalizedText = {
       en: 'Completed the first half of your memoir manuscript (Year 1/2). Finish editing next year to publish!',
@@ -1277,7 +1289,7 @@ export function writeAndPublishMemoir(
     };
     return {
       life: appendLog(next, msg, 'positive', 'publishMemoir'),
-      deltas: [{ id: makeId('d'), stat: 'happiness', delta: 4 }],
+      deltas: [{ id: makeId('d'), stat: 'happiness', delta: draftHapGain }],
       message: msg,
       tone: 'positive',
       sound: 'positive',
@@ -1289,6 +1301,7 @@ export function writeAndPublishMemoir(
   const fameFactor = 1 + (Math.max(life.popularity ?? 0, life.fame?.level ?? 0) / 100) * 1.8;
   const advanceUsd = Math.round((45_000 + rng() * 95_000) * fameFactor);
   const annualRoyaltyUsd = Math.round((12_000 + rng() * 28_000) * fameFactor);
+  const publishHapGain = applyLooksScaledHappinessDelta(life.stats.looks, 12);
 
   const next: LifeState = {
     ...life,
@@ -1303,7 +1316,7 @@ export function writeAndPublishMemoir(
     },
     stats: {
       ...life.stats,
-      happiness: clampStat(life.stats.happiness + 12),
+      happiness: clampStat(life.stats.happiness + publishHapGain),
       smarts: clampStat(life.stats.smarts + 4),
     },
   };
@@ -1315,7 +1328,7 @@ export function writeAndPublishMemoir(
     life: appendLog(next, msg, 'milestone', 'publishMemoir', advanceUsd),
     deltas: [
       { id: makeId('d'), stat: 'cash', delta: advanceUsd },
-      { id: makeId('d'), stat: 'happiness', delta: 12 },
+      { id: makeId('d'), stat: 'happiness', delta: publishHapGain },
     ],
     message: msg,
     tone: 'milestone',

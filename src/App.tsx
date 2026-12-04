@@ -29,6 +29,7 @@ import { MinigameModal, type MinigameCompletionPayload } from './components/Mini
 import { MutantAwakeningModal } from './components/MutantAwakeningModal';
 import { MutantBulletHellModal } from './components/MutantBulletHellModal';
 import { MutantMinigamesModal } from './components/MutantMinigamesModal';
+import { ParentDeathModal } from './components/ParentDeathModal';
 import { PlayerAvatar } from './components/PlayerAvatar';
 import { RibbonGalleryModal } from './components/RibbonGalleryModal';
 import { SaveSlotsModal } from './components/SaveSlotsModal';
@@ -41,6 +42,16 @@ import {
 import { StudyQuizModal } from './components/StudyQuizModal';
 import { ThemePaletteIcon, ThemePickerModal } from './components/ThemePickerModal';
 import { TombstoneModal } from './components/TombstoneModal';
+// === [EXPERIMENTAL TEST: DEATH ANIMATION START] ===
+import {
+  DeathAnimationOverlay,
+  ENABLE_EXPERIMENTAL_DEATH_ANIMATION,
+} from './components/DeathAnimationOverlay';
+import {
+  playExperimentalDeathToccata,
+  stopExperimentalDeathToccata,
+} from './utils/experimentalDeathAudio';
+// === [EXPERIMENTAL TEST: DEATH ANIMATION END] ===
 import { WeddingPrenupModal } from './components/WeddingPrenupModal';
 import { WorldNewsTicker } from './components/WorldNewsTicker';
 import type { StudyQuizQuestion } from './data/educationOverhaul';
@@ -111,6 +122,7 @@ import {
   ceoUpdateProductControls,
   ceoUpgradeFacility,
   chooseAge18Homeless,
+  claimParentInheritance,
   cleanseInspectionHeat,
   competeMartialArtsTournament,
   completeCommandPuzzle,
@@ -342,6 +354,7 @@ import type {
   MutantMinigameKind,
   OlympiadDisciplineId,
   PantheonDemigod,
+  ParentDeathEvent,
   Person,
   PostgradProgramId,
   ProfessionalLicenseId,
@@ -515,12 +528,64 @@ export default function App() {
     useState<TournamentTierId | null>(null);
   const [preTournamentCampBoost, setPreTournamentCampBoost] =
     useState<PreTournamentCampBoost | null>(null);
+  const [pendingParentDeaths, setPendingParentDeaths] = useState<ParentDeathEvent[]>([]);
 
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
   const lang = save.language;
   const currency = save.currency;
   const life = save.activeLife;
+
+  // === [EXPERIMENTAL TEST: DEATH ANIMATION START] ===
+  const [showDeathAnimation, setShowDeathAnimation] = useState<boolean>(false);
+  const prevLifeAliveRef = useRef<{ id: string | null; alive: boolean }>({
+    id: save.activeLife?.id ?? null,
+    alive: Boolean(save.activeLife?.alive),
+  });
+  const mutedRefForDeathAudio = useRef<boolean>(save.muted);
+  mutedRefForDeathAudio.current = save.muted;
+
+  const justDiedThisRender =
+    ENABLE_EXPERIMENTAL_DEATH_ANIMATION &&
+    life !== null &&
+    prevLifeAliveRef.current.id === life.id &&
+    prevLifeAliveRef.current.alive &&
+    !life.alive;
+  const isDeathAnimationBlocking =
+    ENABLE_EXPERIMENTAL_DEATH_ANIMATION && (showDeathAnimation || justDiedThisRender);
+
+  useEffect(() => {
+    if (!ENABLE_EXPERIMENTAL_DEATH_ANIMATION) return;
+    const prev = prevLifeAliveRef.current;
+    const currId = life?.id ?? null;
+    const currAlive = Boolean(life?.alive);
+
+    if (currId !== null && prev.id === currId && prev.alive && !currAlive) {
+      setShowDeathAnimation(true);
+      playExperimentalDeathToccata(mutedRefForDeathAudio.current);
+    } else if (currAlive || currId !== prev.id) {
+      setShowDeathAnimation(false);
+      stopExperimentalDeathToccata();
+    }
+
+    prevLifeAliveRef.current = { id: currId, alive: currAlive };
+  }, [life?.id, life?.alive]);
+
+  useEffect(() => {
+    if (!ENABLE_EXPERIMENTAL_DEATH_ANIMATION) return;
+    if (save.muted) {
+      stopExperimentalDeathToccata();
+    }
+  }, [save.muted]);
+
+  useEffect(() => {
+    return () => {
+      if (ENABLE_EXPERIMENTAL_DEATH_ANIMATION) {
+        stopExperimentalDeathToccata();
+      }
+    };
+  }, []);
+  // === [EXPERIMENTAL TEST: DEATH ANIMATION END] ===
 
   useEffect(() => {
     soundEngine.setMuted(save.muted);
@@ -641,10 +706,10 @@ export default function App() {
     setPendingScoutOffer(null);
     setPendingSportMinigame(null);
     setPendingHallOfFame(null);
+    setPendingParentDeaths([]);
   };
 
   const handleLifeDeath = (deadLife: LifeState) => {
-    soundEngine.playDeath();
     const record = createTombstone(deadLife);
     setSave((prev) => {
       const updated = updateSlotInSave(prev, prev.activeSlotIndex, deadLife);
@@ -665,6 +730,7 @@ export default function App() {
     setActiveMinigame(null);
     setActiveStudyQuiz(null);
     setActiveEduChallenge(null);
+    setPendingParentDeaths([]);
     setTombstone(record);
   };
 
@@ -777,7 +843,6 @@ export default function App() {
           flashToast(res.message);
 
           if (!res.life.alive) {
-            soundEngine.playDeath();
             setActionPopup(null);
             setActiveDrawer(null);
             setActiveEvent(null);
@@ -930,6 +995,7 @@ export default function App() {
       activeMartialTournamentTier ||
       pendingMartialInviteTier ||
       life.martialArtsProfile?.pendingInviteTier ||
+      pendingParentDeaths.length > 0 ||
       actionPopup ||
       queuedAgeUpPopups.length > 0
     ) {
@@ -945,7 +1011,8 @@ export default function App() {
       res.multiStageEvent?.category === 'appearance' ||
       res.event?.id === 'model_scout_discovery';
     const hasHigherPriorityOverlay = Boolean(
-      res.life.mutant?.pendingApotheosis ||
+      (res.parentDeaths && res.parentDeaths.length > 0) ||
+        res.life.mutant?.pendingApotheosis ||
         res.life.mutant?.pendingAwakening ||
         res.life.pendingTrial ||
         res.corporateBankruptcySummary ||
@@ -1014,6 +1081,10 @@ export default function App() {
     if (res.pendingSportMinigame) {
       setActiveDrawer(null);
       setPendingSportMinigame(res.pendingSportMinigame);
+    }
+    if (res.parentDeaths && res.parentDeaths.length > 0) {
+      setActiveDrawer(null);
+      setPendingParentDeaths(res.parentDeaths);
     }
     if (res.pendingMartialInviteTier) {
       setActiveDrawer(null);
@@ -1380,6 +1451,8 @@ export default function App() {
     ? 'biography'
     : tombstone
     ? 'tombstone'
+    : pendingParentDeaths.length > 0 && life
+    ? 'parentDeath'
     : life?.mutant?.pendingApotheosis
     ? 'apotheosis'
     : life?.mutant?.pendingAwakening
@@ -1788,21 +1861,11 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             {/* Top-Left Player Portrait */}
             {life && (
-              <div
-                className={
-                  isMidnight
-                    ? 'rounded-full ring-2 ring-cyan-400/75 p-0.5 shrink-0'
-                    : isBento
-                    ? 'rounded-2xl border-2 border-slate-300 p-0.5 bg-slate-50 shrink-0'
-                    : isPink
-                    ? 'rounded-2xl border-2 border-pink-300 p-0.5 bg-pink-50 shrink-0'
-                    : 'shrink-0'
-                }
-              >
+              <div className="shrink-0">
                 <PlayerAvatar
                   life={life}
                   lang={lang}
-                  sizeClassName="w-11 h-11 sm:w-12 sm:h-12"
+                  sizeClassName="w-12 h-12 sm:w-14 sm:h-14"
                   darkChrome={darkChrome}
                 />
               </div>
@@ -4547,6 +4610,20 @@ export default function App() {
         />
       )}
 
+      {activeOverlay === 'parentDeath' && pendingParentDeaths.length > 0 && life && (
+        <ParentDeathModal
+          event={pendingParentDeaths[0]}
+          lang={lang}
+          currency={currency}
+          onClose={(closedEvent) => {
+            setPendingParentDeaths((prev) => prev.slice(1));
+            applyFreshLifeAction((curLife) => claimParentInheritance(curLife, closedEvent), {
+              showPopup: false,
+            });
+          }}
+        />
+      )}
+
       {activeOverlay === 'apotheosis' && life && life.mutant?.pendingApotheosis && (
         <ApotheosisModal
           lang={lang}
@@ -5004,7 +5081,21 @@ export default function App() {
         />
       )}
 
-      {activeOverlay === 'tombstone' && tombstone && (
+      {/* === [EXPERIMENTAL TEST: DEATH ANIMATION START] === */}
+      {isDeathAnimationBlocking && life && (
+        <DeathAnimationOverlay
+          name={tombstone?.name ?? life.name}
+          age={tombstone?.ageAtDeath ?? life.age}
+          causeOfDeath={tombstone?.causeOfDeath ?? life.causeOfDeath}
+          lang={lang}
+          onComplete={() => {
+            setShowDeathAnimation(false);
+          }}
+        />
+      )}
+      {/* === [EXPERIMENTAL TEST: DEATH ANIMATION END] === */}
+
+      {activeOverlay === 'tombstone' && tombstone && !isDeathAnimationBlocking && (
         <TombstoneModal
           record={tombstone}
           lang={lang}

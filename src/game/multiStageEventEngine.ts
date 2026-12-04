@@ -33,6 +33,7 @@ import type {
   SchoolLifeBand,
 } from '../types';
 import { clampStat, makeId } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 import { pickDefaultAppearanceForCountry } from '../utils/avatarProfile';
 import { createPendingTrial } from './expansionEngine';
 import { hasHighMartialArtsForBullyEvent } from './martialArtsEngine';
@@ -1379,7 +1380,8 @@ export function resolveMultiStageChoice(
     }
     if (typeof ef.happiness === 'number' && ef.happiness !== 0) {
       const before = next.stats.happiness;
-      next.stats.happiness = clampStat(before + ef.happiness);
+      const appliedH = applyLooksScaledHappinessDelta(next.stats.looks, ef.happiness);
+      next.stats.happiness = clampStat(before + appliedH);
       stepHappinessDelta = next.stats.happiness - before;
       if (stepHappinessDelta !== 0) {
         deltas.push({ id: makeId('d'), stat: 'happiness', delta: stepHappinessDelta });
@@ -2130,7 +2132,10 @@ export function treatMedicalInjury(
   }
 
   const healthRestore = target.requiresTherapy ? 4 : 12;
-  const happyRestore = target.requiresTherapy ? 12 : 6;
+  const happyRestore = applyLooksScaledHappinessDelta(
+    life.stats.looks,
+    target.requiresTherapy ? 12 : 6
+  );
   const stressRelief = target.requiresTherapy ? 16 : 8;
 
   const next: LifeState = {

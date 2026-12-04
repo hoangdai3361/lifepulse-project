@@ -340,12 +340,22 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
   });
 
   const normalizedRelationships = rawRelationships.map((person) => {
+    const safeRel =
+      typeof person.relationship === 'number' && Number.isFinite(person.relationship)
+        ? clampStat(person.relationship)
+        : 50;
+    const safeNetWorth =
+      typeof person.netWorth === 'number' && Number.isFinite(person.netWorth)
+        ? Math.max(0, Math.round(person.netWorth))
+        : 0;
     if (
       (person.role === 'mother' || person.role === 'father') &&
       !person.jobTitle
     ) {
       return {
         ...person,
+        relationship: safeRel,
+        netWorth: safeNetWorth,
         jobTitle:
           person.officialTitle ??
           (normalizedBg === 'elite'
@@ -359,7 +369,13 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
             : { en: 'Factory Worker / Street Vendor', vi: 'Công nhân / Lao động tự do' }),
       };
     }
-    return person;
+    return {
+      ...person,
+      relationship: safeRel,
+      netWorth: typeof person.netWorth === 'number' && Number.isFinite(person.netWorth)
+        ? Math.max(0, Math.round(person.netWorth))
+        : person.netWorth,
+    };
   });
 
   const normalizeMartialArtsProfile = (rawLife: Partial<LifeState>): MartialArtsProfile => {
@@ -858,6 +874,32 @@ export function normalizeLifeState(raw: unknown): LifeState | null {
                 typeof arc.triggerAge === 'number'
             )
         )
+      : [],
+    parentGriefPeriods: Array.isArray(life.parentGriefPeriods)
+      ? life.parentGriefPeriods
+          .filter(
+            (gp): gp is NonNullable<LifeState['parentGriefPeriods']>[number] =>
+              Boolean(
+                gp &&
+                  typeof gp === 'object' &&
+                  typeof gp.id === 'string' &&
+                  typeof gp.parentName === 'string' &&
+                  (gp.role === 'mother' || gp.role === 'father') &&
+                  typeof gp.annualHappinessLoss === 'number' &&
+                  Number.isFinite(gp.annualHappinessLoss) &&
+                  gp.annualHappinessLoss > 0 &&
+                  typeof gp.yearsRemaining === 'number' &&
+                  Number.isFinite(gp.yearsRemaining) &&
+                  gp.yearsRemaining > 0
+              )
+          )
+          .map((gp) => ({
+            id: gp.id,
+            parentName: gp.parentName,
+            role: gp.role,
+            annualHappinessLoss: Math.max(1, Math.min(10, Math.round(gp.annualHappinessLoss))),
+            yearsRemaining: Math.max(1, Math.min(10, Math.floor(gp.yearsRemaining))),
+          }))
       : [],
     poltergeistCurseYears:
       typeof life.poltergeistCurseYears === 'number' && Number.isFinite(life.poltergeistCurseYears)

@@ -9,6 +9,7 @@ import type {
   PresidencyState,
 } from '../types';
 import { clampStat } from '../utils/format';
+import { applyLooksScaledHappinessDelta } from '../utils/happinessScaling';
 
 export interface PoliticsActionOutcome {
   life: LifeState;
@@ -183,7 +184,12 @@ export function runPresidentialAction(
       life: {
         ...life,
         presidency: nextP,
-        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 3) },
+        stats: {
+          ...life.stats,
+          happiness: clampStat(
+            life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 3)
+          ),
+        },
       },
       message: {
         en: `Addressed the nation cleanly! Public Approval rose +${boost}%.`,
@@ -393,7 +399,12 @@ export function negotiatePeace(life: LifeState, rng = Math.random): PoliticsActi
       ...life,
       karma: clampStat(life.karma + 6),
       presidency: nextP,
-      stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 6) },
+      stats: {
+        ...life.stats,
+        happiness: clampStat(
+          life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 6)
+        ),
+      },
     },
     message: {
       en: `Signed historic peace treaty ending the war with ${enemyName.en}. DEFCON lowered to 5.`,
@@ -635,7 +646,12 @@ export function escalateDefconBrinkmanship(
         ...life,
         karma: clampStat(life.karma - 18),
         presidency: nextP,
-        stats: { ...life.stats, happiness: clampStat(life.stats.happiness + 10) },
+        stats: {
+          ...life.stats,
+          happiness: clampStat(
+            life.stats.happiness + applyLooksScaledHappinessDelta(life.stats.looks, 10)
+          ),
+        },
       },
       message: {
         en: `ULTIMATUM VICTORY! ${enemy.enemyName.en} blinked first under DEFCON 1 pressure and signed unconditional surrender!`,

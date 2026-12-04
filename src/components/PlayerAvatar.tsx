@@ -17,17 +17,32 @@ import {
   EYE_COLOR_PALETTES,
   extractAvatarPropsFromLife,
   extractAvatarPropsFromPerson,
+  getAvatarStageLabel,
+  getAvatarTierLabel,
   getAvatarVisualProfile,
+  getHappinessAvatarTier,
+  getHappinessTierLabel,
+  getLooksAvatarTier,
+  getLooksAvatarTierLabel,
   HAIR_COLOR_LIST,
   HAIR_COLOR_PALETTES,
   pickDefaultAppearanceForCountry,
   pickRandomRaceForCountry,
   pickRandomSkinToneForRace,
+  resolveAvatarAgeStage,
+  resolveAvatarLooksTier,
   resolveNpcLooks,
   SKIN_TONE_LIST,
   SKIN_TONE_PALETTES,
+  type AvatarAgeStage,
+  type AvatarHairStyle,
+  type AvatarLooksTier,
+  type AvatarPalette,
   type AvatarProfileSeedInput,
+  type AvatarStatusFlags,
   type AvatarVisualProfile,
+  type HappinessAvatarTier,
+  type LooksAvatarTier,
 } from '../utils/avatarProfile';
 
 export {
@@ -40,6 +55,10 @@ export {
   getAvatarVisualProfile,
   getAvatarStageLabel,
   getAvatarTierLabel,
+  getHappinessAvatarTier,
+  getHappinessTierLabel,
+  getLooksAvatarTier,
+  getLooksAvatarTierLabel,
   HAIR_COLOR_LIST,
   HAIR_COLOR_PALETTES,
   pickDefaultAppearanceForCountry,
@@ -56,6 +75,8 @@ export {
   type AvatarProfileSeedInput,
   type AvatarStatusFlags,
   type AvatarVisualProfile,
+  type HappinessAvatarTier,
+  type LooksAvatarTier,
 } from '../utils/avatarProfile';
 
 export interface PlayerAvatarProps {
@@ -63,6 +84,7 @@ export interface PlayerAvatarProps {
   gender?: Gender;
   age?: number;
   looks?: number;
+  happiness?: number;
   seedOptions?: AvatarProfileSeedInput;
   lang: Language;
   sizeClassName?: string;
@@ -75,21 +97,30 @@ const AvatarFaceSvg: React.FC<{
   className?: string;
 }> = ({ profile, className = 'w-full h-full' }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const { palette, gender, ageStage, looksTier, hairStyle, status } = profile;
+  const { palette, gender, ageStage, looksTier, looksAvatarTier, happinessTier, hairStyle, status } = profile;
 
   const isBaby = ageStage === 'baby';
   const isChild = ageStage === 'child';
   const isTeen = ageStage === 'teen';
   const isSenior = ageStage === 'senior';
   const isElderly = ageStage === 'elderly';
-  const isChadStacy = looksTier === 'chad_stacy';
-  const isModel = looksTier === 'model';
-  const isAttractive = looksTier === 'attractive';
-  const isUgly = looksTier === 'ugly';
-  const isDeformed = looksTier === 'deformed_inhuman';
+  const isStacyChad = looksAvatarTier === 'stacy_chad';
+  const isModel = looksAvatarTier === 'model';
+  const isAttractive = looksAvatarTier === 'attractive';
+  const isBelowAverage = looksAvatarTier === 'below_average';
+  const isUgly = looksAvatarTier === 'ugly';
+  const isDeformed = looksAvatarTier === 'severely_unattractive';
+  const isChadStacy = isStacyChad || looksTier === 'chad_stacy';
   const isYouth = isBaby || isChild;
 
-  // Head geometry tailored by age, gender, and attractiveness tier
+  const isSeverelyDepressed = happinessTier === 'severely_depressed';
+  const isDepressed = happinessTier === 'depressed';
+  const isGloomy = happinessTier === 'gloomy';
+  const isContent = happinessTier === 'content';
+  const isHappyMood = happinessTier === 'happy';
+  const isEuphoric = happinessTier === 'euphoric';
+
+  // Head geometry tailored by age, gender, and 7-tier attractiveness
   const getHeadPath = (): string => {
     if (isDeformed) {
       // Grounded severely unattractive human silhouette: asymmetric cheeks, recessed weak chin & heavy lower jowls
@@ -104,6 +135,10 @@ const AvatarFaceSvg: React.FC<{
     if (isUgly) {
       // Lumpy asymmetrical recessed jaw & heavy jowls
       return 'M 32 50 C 31 30, 44 22, 60 22 C 77 22, 88 32, 87 52 C 88 67, 83 79, 71 84 C 65 89, 54 90, 46 85 C 36 81, 32 69, 32 50 Z';
+    }
+    if (isBelowAverage) {
+      // Visibly a bit uglier than average without cartoon extremes: softer/less-defined lower face & mild asymmetry
+      return 'M 33 49 C 32.5 30, 44 22.5, 60 22.5 C 76 22.5, 87 30.5, 86.5 50.5 C 87 67.5, 80 81.5, 61.5 87 C 42 83, 33.5 67.5, 33 49 Z';
     }
     if (isChadStacy && gender === 'male') {
       // Hyper-sculpted chiseled square jawline
@@ -508,34 +543,40 @@ const AvatarFaceSvg: React.FC<{
     }
   };
 
-  // Eyes & Eyebrows layer
+  // Eyes & Eyebrows layer (Base Looks geometry + Independent 6-tier Happiness expression)
   const renderEyesAndBrows = () => {
     const leftEyeX = isDeformed ? 46 : 47;
     const rightEyeX = isDeformed ? 74 : 73;
-    const leftEyeY = isDeformed ? 52 : isUgly ? 52 : isBaby ? 55 : 53;
-    const rightEyeY = isDeformed ? 54.5 : isUgly ? 54.5 : isBaby ? 55 : 53;
+    const leftEyeY = isDeformed ? 52 : isUgly ? 52 : isBelowAverage ? 52.5 : isBaby ? 55 : 53;
+    const rightEyeY = isDeformed ? 54.5 : isUgly ? 54.5 : isBelowAverage ? 53.7 : isBaby ? 55 : 53;
 
     const leftEyeR = isBaby ? 5.2 : isDeformed ? 4.3 : isChadStacy || isModel ? 4.4 : 4.2;
-    const rightEyeR = isBaby ? 5.2 : isDeformed ? 3.4 : isUgly ? 3.7 : leftEyeR;
+    const rightEyeR = isBaby ? 5.2 : isDeformed ? 3.4 : isUgly ? 3.7 : isBelowAverage ? 3.95 : leftEyeR;
 
     const eyeGlowFilter = status.isMutant || status.isGod ? `url(#${uid}-eyeglow)` : undefined;
+    const baseLeftRy = isBaby ? 5.4 : isChadStacy && gender === 'male' ? 3.4 : isChadStacy && gender === 'female' ? 4.3 : 4.2;
+    const baseRightRy = isBaby ? 5.4 : isChadStacy && gender === 'male' ? 3.4 : isChadStacy && gender === 'female' ? 4.3 : isUgly ? 3.5 : isBelowAverage ? 3.85 : 4.2;
+    const moodEyeScale = isSeverelyDepressed ? 0.72 : isDepressed ? 0.84 : isEuphoric ? 1.12 : isHappyMood ? 1.06 : 1;
+    const leftRy = Number((baseLeftRy * moodEyeScale).toFixed(2));
+    const rightRy = Number((baseRightRy * moodEyeScale).toFixed(2));
+    const browSadOffset = isSeverelyDepressed ? -2.4 : isDepressed ? -1.4 : isGloomy ? -0.4 : isEuphoric ? 1.8 : isHappyMood ? 1.0 : 0;
 
     return (
       <g>
-        {/* Heavy eye bags / tired under-eye shadows */}
-        {profile.hasEyeBags && (
-          <g opacity={isDeformed ? 0.6 : 0.45}>
+        {/* Eye bags / tired under-eye shadows (stronger when low attractiveness or depressed) */}
+        {(profile.hasEyeBags || isSeverelyDepressed || isDepressed) && (
+          <g opacity={isDeformed ? 0.62 : isUgly ? 0.48 : isBelowAverage ? 0.28 : isSeverelyDepressed ? 0.45 : 0.28}>
             <path
               d={`M ${leftEyeX - 6} ${leftEyeY + 4.8} Q ${leftEyeX} ${leftEyeY + 8.6} ${leftEyeX + 6} ${leftEyeY + 4.8}`}
               stroke="#6b5d75"
-              strokeWidth={isDeformed ? 2.4 : 1.9}
+              strokeWidth={isDeformed ? 2.4 : isBelowAverage ? 1.4 : 1.9}
               strokeLinecap="round"
               fill="none"
             />
             <path
               d={`M ${rightEyeX - 6} ${rightEyeY + 4.8} Q ${rightEyeX} ${rightEyeY + 8.6} ${rightEyeX + 6} ${rightEyeY + 4.8}`}
               stroke="#6b5d75"
-              strokeWidth={isDeformed ? 2.4 : 1.9}
+              strokeWidth={isDeformed ? 2.4 : isBelowAverage ? 1.4 : 1.9}
               strokeLinecap="round"
               fill="none"
             />
@@ -545,9 +586,8 @@ const AvatarFaceSvg: React.FC<{
         {/* Sclera */}
         {isDeformed ? (
           <>
-            {/* Tired, uneven human eyes with drooping lids */}
-            <ellipse cx={leftEyeX} cy={leftEyeY} rx="5.5" ry="3.8" fill="#f8f6f2" stroke={palette.skinShadow} strokeWidth="0.9" />
-            <ellipse cx={rightEyeX} cy={rightEyeY} rx="5.1" ry="3.1" fill="#f8f6f2" stroke={palette.skinShadow} strokeWidth="0.9" />
+            <ellipse cx={leftEyeX} cy={leftEyeY} rx="5.5" ry={Number((3.8 * moodEyeScale).toFixed(2))} fill="#f8f6f2" stroke={palette.skinShadow} strokeWidth="0.9" />
+            <ellipse cx={rightEyeX} cy={rightEyeY} rx="5.1" ry={Number((3.1 * moodEyeScale).toFixed(2))} fill="#f8f6f2" stroke={palette.skinShadow} strokeWidth="0.9" />
           </>
         ) : (
           <>
@@ -555,14 +595,14 @@ const AvatarFaceSvg: React.FC<{
               cx={leftEyeX}
               cy={leftEyeY}
               rx={isBaby ? 5.8 : isChadStacy && gender === 'male' ? 6.2 : 5.8}
-              ry={isBaby ? 5.4 : isChadStacy && gender === 'male' ? 3.4 : isChadStacy && gender === 'female' ? 4.3 : 4.2}
+              ry={leftRy}
               fill="#ffffff"
             />
             <ellipse
               cx={rightEyeX}
               cy={rightEyeY}
               rx={isBaby ? 5.8 : isChadStacy && gender === 'male' ? 6.2 : 5.8}
-              ry={isBaby ? 5.4 : isChadStacy && gender === 'male' ? 3.4 : isChadStacy && gender === 'female' ? 4.3 : isUgly ? 3.5 : 4.2}
+              ry={rightRy}
               fill="#ffffff"
             />
           </>
@@ -598,31 +638,73 @@ const AvatarFaceSvg: React.FC<{
           fill={status.isGod ? '#fef3c7' : '#0f172a'}
         />
 
-        {/* Luminous catchlights (dim for severely unattractive tired eyes) */}
+        {/* Mood-driven heavy upper eyelid droop for depressed / severely depressed */}
+        {(isSeverelyDepressed || isDepressed) && (
+          <g>
+            <path
+              d={`M ${leftEyeX - 6.1} ${leftEyeY - 0.8} Q ${leftEyeX} ${leftEyeY - (isSeverelyDepressed ? 1.2 : 2.4)} ${leftEyeX + 6.1} ${leftEyeY - 0.8} L ${leftEyeX + 6.1} ${leftEyeY - 4.8} L ${leftEyeX - 6.1} ${leftEyeY - 4.8} Z`}
+              fill={palette.skinBase}
+              opacity={isSeverelyDepressed ? 0.92 : 0.72}
+            />
+            <path
+              d={`M ${rightEyeX - 6.1} ${rightEyeY - 0.8} Q ${rightEyeX} ${rightEyeY - (isSeverelyDepressed ? 1.2 : 2.4)} ${rightEyeX + 6.1} ${rightEyeY - 0.8} L ${rightEyeX + 6.1} ${rightEyeY - 4.8} L ${rightEyeX - 6.1} ${rightEyeY - 4.8} Z`}
+              fill={palette.skinBase}
+              opacity={isSeverelyDepressed ? 0.92 : 0.72}
+            />
+          </g>
+        )}
+
+        {/* Luminous catchlights (dimmed in depressed states, extra sparkle in happy/euphoric) */}
         {!isDeformed ? (
           <>
-            <circle cx={leftEyeX + 1.2} cy={leftEyeY - 1.3} r={isBaby || isChadStacy ? 1.25 : 0.9} fill="#ffffff" />
-            <circle cx={rightEyeX + 1.2} cy={rightEyeY - 1.3} r={isBaby || isChadStacy ? 1.25 : 0.9} fill="#ffffff" />
+            <circle
+              cx={leftEyeX + 1.2}
+              cy={leftEyeY - 1.2}
+              r={isSeverelyDepressed ? 0.55 : isEuphoric ? 1.45 : isHappyMood || isBaby || isChadStacy ? 1.2 : 0.9}
+              fill="#ffffff"
+              opacity={isSeverelyDepressed ? 0.45 : isDepressed ? 0.65 : 1}
+            />
+            <circle
+              cx={rightEyeX + 1.2}
+              cy={rightEyeY - 1.2}
+              r={isSeverelyDepressed ? 0.55 : isEuphoric ? 1.45 : isHappyMood || isBaby || isChadStacy ? 1.2 : 0.9}
+              fill="#ffffff"
+              opacity={isSeverelyDepressed ? 0.45 : isDepressed ? 0.65 : 1}
+            />
+            {isEuphoric && (
+              <>
+                <circle cx={leftEyeX - 1.2} cy={leftEyeY + 1.1} r="0.65" fill="#ffffff" />
+                <circle cx={rightEyeX - 1.2} cy={rightEyeY + 1.1} r="0.65" fill="#ffffff" />
+              </>
+            )}
           </>
         ) : (
           <>
-            <circle cx={leftEyeX + 0.8} cy={leftEyeY - 0.9} r="0.55" fill="#ffffff" opacity="0.65" />
-            <circle cx={rightEyeX + 0.5} cy={rightEyeY - 0.9} r="0.5" fill="#ffffff" opacity="0.6" />
+            <circle cx={leftEyeX + 0.8} cy={leftEyeY - 0.9} r={isEuphoric ? 1.05 : 0.55} fill="#ffffff" opacity={isEuphoric ? 0.95 : 0.65} />
+            <circle cx={rightEyeX + 0.5} cy={rightEyeY - 0.9} r={isEuphoric ? 1.0 : 0.5} fill="#ffffff" opacity={isEuphoric ? 0.95 : 0.6} />
           </>
         )}
 
-        {/* Upper eyelid / Eyelashes (distinct feminine lashes) */}
+        {/* Subtle tear glints when severely depressed */}
+        {isSeverelyDepressed && (
+          <g fill="#93c5fd" opacity="0.82">
+            <ellipse cx={leftEyeX - 4.2} cy={leftEyeY + 3.2} rx="1.1" ry="1.6" />
+            <ellipse cx={rightEyeX + 4.2} cy={rightEyeY + 3.2} rx="1.1" ry="1.6" />
+          </g>
+        )}
+
+        {/* Upper eyelid / Eyelashes */}
         {gender === 'female' && !isBaby && !isDeformed ? (
           <g stroke="#1e293b" strokeLinecap="round" fill="none">
             <path
-              d={`M ${leftEyeX - 6.5} ${leftEyeY - 0.5} Q ${leftEyeX} ${leftEyeY - 5.2} ${leftEyeX + 6} ${leftEyeY - 1}`}
+              d={`M ${leftEyeX - 6.5} ${leftEyeY - 0.5} Q ${leftEyeX} ${leftEyeY - (isSeverelyDepressed ? 2.4 : 5.2)} ${leftEyeX + 6} ${leftEyeY - 1}`}
               strokeWidth={isChadStacy || isModel ? 2.1 : 1.5}
             />
             <path
-              d={`M ${rightEyeX - 6} ${rightEyeY - 1} Q ${rightEyeX} ${rightEyeY - 5.2} ${rightEyeX + 6.5} ${rightEyeY - 0.5}`}
+              d={`M ${rightEyeX - 6} ${rightEyeY - 1} Q ${rightEyeX} ${rightEyeY - (isSeverelyDepressed ? 2.4 : 5.2)} ${rightEyeX + 6.5} ${rightEyeY - 0.5}`}
               strokeWidth={isChadStacy || isModel ? 2.1 : 1.5}
             />
-            {(isChadStacy || isModel || isAttractive) && (
+            {(isChadStacy || isModel || isAttractive) && !isSeverelyDepressed && (
               <>
                 <path d={`M ${leftEyeX - 6.2} ${leftEyeY - 1} L ${leftEyeX - 8.8} ${leftEyeY - 3.2}`} strokeWidth="1.5" />
                 <path d={`M ${rightEyeX + 6.2} ${rightEyeY - 1} L ${rightEyeX + 8.8} ${rightEyeY - 3.2}`} strokeWidth="1.5" />
@@ -632,50 +714,52 @@ const AvatarFaceSvg: React.FC<{
         ) : (
           !isBaby && (
             <g stroke="#1e293b" strokeWidth={isChadStacy && gender === 'male' ? 1.9 : 1.2} strokeLinecap="round" fill="none" opacity="0.85">
-              <path d={`M ${leftEyeX - 6} ${leftEyeY - 1.5} Q ${leftEyeX} ${leftEyeY - 4.4} ${leftEyeX + 6} ${leftEyeY - 1.5}`} />
-              <path d={`M ${rightEyeX - 6} ${rightEyeY - 1.5} Q ${rightEyeX} ${rightEyeY - 4.4} ${rightEyeX + 6} ${rightEyeY - 1.5}`} />
+              <path d={`M ${leftEyeX - 6} ${leftEyeY - 1.5} Q ${leftEyeX} ${leftEyeY - (isSeverelyDepressed ? 2.2 : 4.4)} ${leftEyeX + 6} ${leftEyeY - 1.5}`} />
+              <path d={`M ${rightEyeX - 6} ${rightEyeY - 1.5} Q ${rightEyeX} ${rightEyeY - (isSeverelyDepressed ? 2.2 : 4.4)} ${rightEyeX + 6} ${rightEyeY - 1.5}`} />
             </g>
           )
         )}
 
-        {/* Eyebrows */}
+        {/* Eyebrows (Looks geometry + Mood angle) */}
         {isDeformed ? (
           <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
-            {/* Thick bushy uneven human unibrow */}
-            <path d="M 37 44 Q 48 42 59 46" strokeWidth="3.6" />
-            <path d="M 59 46 Q 71 42.5 83 47.5" strokeWidth="3.2" />
+            <path d={`M 37 ${45 - browSadOffset * 0.6} Q 48 ${42 + browSadOffset * 0.5} 59 ${46 + browSadOffset * 0.7}`} strokeWidth="3.6" />
+            <path d={`M 59 ${46 + browSadOffset * 0.7} Q 71 ${42.5 + browSadOffset * 0.5} 83 ${47.5 - browSadOffset * 0.6}`} strokeWidth="3.2" />
           </g>
         ) : isUgly ? (
           <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
-            {/* Heavy uneven unibrow-ish brows */}
-            <path d="M 38 45 Q 48 44 58 46" strokeWidth="3.2" />
-            <path d="M 61 47 Q 72 44 82 48" strokeWidth="2.9" />
+            <path d={`M 38 ${46 - browSadOffset * 0.6} Q 48 ${44 + browSadOffset * 0.4} 58 ${46 + browSadOffset * 0.6}`} strokeWidth="3.2" />
+            <path d={`M 61 ${47 + browSadOffset * 0.6} Q 72 ${44 + browSadOffset * 0.4} 82 ${48 - browSadOffset * 0.6}`} strokeWidth="2.9" />
+          </g>
+        ) : isBelowAverage ? (
+          <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
+            <path d={`M 38.5 ${46.5 - browSadOffset * 0.6} Q 46.5 ${44.2 - browSadOffset * 0.4} 54.5 ${46 + browSadOffset * 0.7}`} strokeWidth="2.7" />
+            <path d={`M 65.5 ${46.5 + browSadOffset * 0.7} Q 73.5 ${44.5 - browSadOffset * 0.4} 81.5 ${47 - browSadOffset * 0.6}`} strokeWidth="2.6" />
           </g>
         ) : isChadStacy && gender === 'male' ? (
           <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
-            {/* Strong masculine Chad hunter-eye brow ridge */}
-            <path d="M 38 46.5 L 54.5 47.5" strokeWidth="3.4" />
-            <path d="M 65.5 47.5 L 82 46.5" strokeWidth="3.4" />
+            <path d={`M 38 ${47 - browSadOffset * 0.6} L 54.5 ${47.5 + browSadOffset * 0.7}`} strokeWidth="3.4" />
+            <path d={`M 65.5 ${47.5 + browSadOffset * 0.7} L 82 ${47 - browSadOffset * 0.6}`} strokeWidth="3.4" />
           </g>
         ) : gender === 'female' ? (
           <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
             <path
-              d={`M 39 ${isBaby ? 46 : 45} Q 47 ${isBaby ? 43.5 : 41.5} 54 ${isBaby ? 45.5 : 44.5}`}
+              d={`M 39 ${(isBaby ? 46 : 45) - browSadOffset * 0.5} Q 47 ${(isBaby ? 43.5 : 41.5) - browSadOffset * 0.8} 54 ${(isBaby ? 45.5 : 44.5) + browSadOffset * 0.6}`}
               strokeWidth={isChadStacy || isModel ? 2.1 : 1.8}
             />
             <path
-              d={`M 66 ${isBaby ? 45.5 : 44.5} Q 73 ${isBaby ? 43.5 : 41.5} 81 ${isBaby ? 46 : 45}`}
+              d={`M 66 ${(isBaby ? 45.5 : 44.5) + browSadOffset * 0.6} Q 73 ${(isBaby ? 43.5 : 41.5) - browSadOffset * 0.8} 81 ${(isBaby ? 46 : 45) - browSadOffset * 0.5}`}
               strokeWidth={isChadStacy || isModel ? 2.1 : 1.8}
             />
           </g>
         ) : (
           <g stroke={palette.hairBase} strokeLinecap="round" fill="none">
             <path
-              d={`M 39 ${isBaby ? 46 : 45} Q 47 ${isBaby ? 44 : 43} 54 ${isBaby ? 45.5 : 45}`}
+              d={`M 39 ${(isBaby ? 46 : 45) - browSadOffset * 0.5} Q 47 ${(isBaby ? 44 : 43) - browSadOffset * 0.7} 54 ${(isBaby ? 45.5 : 45) + browSadOffset * 0.6}`}
               strokeWidth={isBaby ? 1.8 : 2.6}
             />
             <path
-              d={`M 66 ${isBaby ? 45.5 : 45} Q 73 ${isBaby ? 44 : 43} 81 ${isBaby ? 46 : 45}`}
+              d={`M 66 ${(isBaby ? 45.5 : 45) + browSadOffset * 0.6} Q 73 ${(isBaby ? 44 : 43) - browSadOffset * 0.7} 81 ${(isBaby ? 46 : 45) - browSadOffset * 0.5}`}
               strokeWidth={isBaby ? 1.8 : 2.6}
             />
           </g>
@@ -723,6 +807,20 @@ const AvatarFaceSvg: React.FC<{
         </g>
       );
     }
+    if (isBelowAverage) {
+      return (
+        <g>
+          <path
+            d="M 59 51 L 57 62.5 C 58 65, 63.5 65.5, 64.5 62.5"
+            stroke={palette.skinShadow}
+            strokeWidth="1.85"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <ellipse cx="60.5" cy="64" rx="3.4" ry="1.4" fill={palette.skinShadow} opacity="0.22" />
+        </g>
+      );
+    }
     if (isBaby) {
       return (
         <path
@@ -765,7 +863,7 @@ const AvatarFaceSvg: React.FC<{
     );
   };
 
-  // Mouth / Expression layer
+  // Mouth / Expression layer (6-tier Happiness expression over ANY Looks tier)
   const renderMouth = () => {
     if (profile.hasPacifier) {
       return (
@@ -776,110 +874,61 @@ const AvatarFaceSvg: React.FC<{
         </g>
       );
     }
-    if (isDeformed) {
+
+    const baseStroke = gender === 'female' && !isDeformed && !isUgly ? '#8c4448' : '#6e3c38';
+    const hasGlossedLips = gender === 'female' && (isStacyChad || isModel || isAttractive);
+
+    if (isSeverelyDepressed) {
       return (
         <g>
-          {/* Sour downturned human frown with slightly crooked teeth */}
           <path
-            d="M 48 78 Q 59 71.5 72 77.5"
-            stroke={palette.lipColor}
-            strokeWidth="2.6"
+            d="M 48 79 Q 60 70.5 72 79"
+            stroke={isDeformed || isUgly ? palette.lipColor : baseStroke}
+            strokeWidth={isDeformed ? 2.6 : 2.3}
             strokeLinecap="round"
             fill="none"
           />
           <path
-            d="M 54 76.5 Q 60 74.2 66 76.5"
-            stroke="#e8e2d5"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-            fill="none"
-          />
-        </g>
-      );
-    }
-    if (isUgly) {
-      return (
-        <g>
-          {/* Awkward grimace / frown */}
-          <path
-            d="M 49 77 Q 58 72 71 76"
-            stroke="#5c3a3a"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M 54 76 Q 60 74 66 76"
-            stroke="#d6cfc2"
+            d="M 56 80.2 Q 60 79.4 64 80.2"
+            stroke={palette.skinShadow}
             strokeWidth="1.2"
             strokeLinecap="round"
-            fill="none"
+            opacity="0.7"
           />
         </g>
       );
     }
-    if (isChadStacy && gender === 'male') {
+
+    if (isDepressed) {
       return (
         <g>
-          {/* Confident Chad smirk */}
-          <path
-            d="M 50 74.5 Q 60 77.5 71 72"
-            stroke="#6e3c38"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M 55 75.8 Q 61 77.2 66 75"
-            stroke="#ffffff"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-            fill="none"
-          />
-        </g>
-      );
-    }
-    if (isChadStacy && gender === 'female') {
-      return (
-        <g>
-          {/* Full balanced glossy Stacy lips */}
-          <path
-            d="M 50 73.5 Q 55 70.5 60 72.5 Q 65 70.5 70 73.5 Q 65 79.5 60 79.5 Q 55 79.5 50 73.5 Z"
-            fill={palette.lipColor}
-          />
-          <path
-            d="M 52 73.8 Q 60 76.2 68 73.8"
-            stroke="#ffffff"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <ellipse cx="60" cy="77.2" rx="3.2" ry="0.9" fill="#ffffff" opacity="0.55" />
-        </g>
-      );
-    }
-    if (isModel || isAttractive) {
-      return (
-        <g>
-          {gender === 'female' && (
-            <path
-              d="M 51 73.5 Q 60 79 69 73.5 Q 64 71.5 60 72.8 Q 56 71.5 51 73.5 Z"
-              fill={palette.lipColor}
-              opacity="0.88"
-            />
+          {hasGlossedLips && (
+            <path d="M 51 76.8 Q 60 73 69 76.8 Q 60 75 51 76.8 Z" fill={palette.lipColor} opacity="0.75" />
           )}
           <path
-            d="M 50 73.5 Q 60 79.5 70 73.5"
-            stroke={gender === 'female' ? '#8c4448' : '#7a4540'}
+            d="M 49.5 77.5 Q 60 72.5 70.5 77.5"
+            stroke={baseStroke}
             strokeWidth="2.2"
             strokeLinecap="round"
             fill="none"
           />
-          {isModel && (
+        </g>
+      );
+    }
+
+    if (isGloomy) {
+      return (
+        <g>
+          {profile.hasAcneOrBraces ? (
+            <>
+              <path d="M 51 75 Q 60 76.2 69 75 Q 60 73.5 51 75 Z" fill="#ffffff" stroke="#7c4f4b" strokeWidth="1.3" />
+              <line x1="53" y1="75.2" x2="67" y2="75.2" stroke="#64748b" strokeWidth="1.1" />
+            </>
+          ) : (
             <path
-              d="M 54 74.5 Q 60 77.2 66 74.5"
-              stroke="#ffffff"
-              strokeWidth="1.5"
+              d="M 50.5 75.8 Q 60 74.3 69.5 76.3"
+              stroke={baseStroke}
+              strokeWidth="2.1"
               strokeLinecap="round"
               fill="none"
             />
@@ -887,21 +936,82 @@ const AvatarFaceSvg: React.FC<{
         </g>
       );
     }
-    // Average (neutral line; subtle braces for teen looks < 45%)
+
+    if (isEuphoric) {
+      return (
+        <g>
+          <path
+            d="M 47.5 72 Q 60 83.5 72.5 72 Q 60 74.2 47.5 72 Z"
+            fill="#ffffff"
+            stroke={hasGlossedLips ? palette.lipColor : baseStroke}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          {hasGlossedLips && (
+            <path
+              d="M 49 72.5 Q 60 82 71 72.5"
+              stroke={palette.lipColor}
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              fill="none"
+            />
+          )}
+          {profile.hasAcneOrBraces && (
+            <line x1="51" y1="75" x2="69" y2="75" stroke="#64748b" strokeWidth="1.1" />
+          )}
+        </g>
+      );
+    }
+
+    if (isHappyMood) {
+      return (
+        <g>
+          <path
+            d="M 49 73 Q 60 80.5 71 73 Q 60 74.2 49 73 Z"
+            fill="#ffffff"
+            stroke={hasGlossedLips ? palette.lipColor : baseStroke}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {profile.hasAcneOrBraces && (
+            <line x1="52" y1="74.8" x2="68" y2="74.8" stroke="#64748b" strokeWidth="1.1" />
+          )}
+        </g>
+      );
+    }
+
+    // Content (51–70)
+    if (isChadStacy && gender === 'male') {
+      return (
+        <g>
+          <path d="M 50 74.5 Q 60 77.5 71 72" stroke="#6e3c38" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          <path d="M 55 75.8 Q 61 77.2 66 75" stroke="#ffffff" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+        </g>
+      );
+    }
+    if (hasGlossedLips) {
+      return (
+        <g>
+          <path
+            d="M 50 73.5 Q 55 71 60 72.8 Q 65 71 70 73.5 Q 65 78.8 60 78.8 Q 55 78.8 50 73.5 Z"
+            fill={palette.lipColor}
+            opacity="0.9"
+          />
+          <path d="M 51.5 74 Q 60 76.5 68.5 74" stroke="#ffffff" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+        </g>
+      );
+    }
     return (
       <g>
         {profile.hasAcneOrBraces ? (
           <>
             <path d="M 51 74 Q 60 78 69 74 Q 60 72 51 74 Z" fill="#ffffff" stroke="#7c4f4b" strokeWidth="1.3" />
             <line x1="53" y1="74.8" x2="67" y2="74.8" stroke="#64748b" strokeWidth="1.1" />
-            <rect x="55" y="73.8" width="1.8" height="1.8" fill="#475569" />
-            <rect x="59" y="73.9" width="1.8" height="1.8" fill="#475569" />
-            <rect x="63" y="73.8" width="1.8" height="1.8" fill="#475569" />
           </>
         ) : (
           <path
-            d="M 51 74.5 Q 60 76 69 74.5"
-            stroke="#7c4f4b"
+            d="M 50.5 74 Q 60 78 69.5 74"
+            stroke={baseStroke}
             strokeWidth="2.1"
             strokeLinecap="round"
             fill="none"
@@ -913,11 +1023,13 @@ const AvatarFaceSvg: React.FC<{
 
   return (
     <svg
-      viewBox="0 0 120 120"
+      viewBox="4 4 112 112"
       className={className}
       role="img"
       aria-hidden="true"
       data-avatar-tier={looksTier}
+      data-looks-tier={looksAvatarTier}
+      data-happiness-tier={happinessTier}
       data-avatar-stage={ageStage}
       data-avatar-gender={gender}
     >
@@ -943,12 +1055,9 @@ const AvatarFaceSvg: React.FC<{
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
-        <clipPath id={`${uid}-frame`}>
-          <rect x="0" y="0" width="120" height="120" rx="22" />
-        </clipPath>
       </defs>
 
-      <g clipPath={`url(#${uid}-frame)`}>
+      <g>
         {/* 1. Backdrop */}
         <rect x="0" y="0" width="120" height="120" fill={`url(#${uid}-bg)`} />
 
@@ -1085,14 +1194,33 @@ const AvatarFaceSvg: React.FC<{
         />
 
         {/* 6. Cheekbones, Blush, Age Wrinkles, Blemishes & Scars */}
-        {/* Baby rosy cheeks or Stacy/Model subtle cheek glow */}
-        {(isBaby || isChild || (gender === 'female' && (isChadStacy || isModel || isAttractive))) &&
-          !isDeformed && (
-            <g opacity={isBaby ? 0.42 : 0.24}>
+        {/* Cheek warmth for youth, attractive females, or happy/euphoric mood */}
+        {(isBaby || isChild || isHappyMood || isEuphoric || (gender === 'female' && (isChadStacy || isModel || isAttractive))) &&
+          !isSeverelyDepressed && !isDepressed && (
+            <g opacity={isEuphoric ? 0.38 : isBaby ? 0.42 : isHappyMood ? 0.28 : 0.22}>
               <ellipse cx="42" cy="64" rx="6.2" ry="3.8" fill={palette.cheekTint} />
               <ellipse cx="78" cy="64" rx="6.2" ry="3.8" fill={palette.cheekTint} />
             </g>
           )}
+
+        {/* Euphoric mood sparkles */}
+        {isEuphoric && (
+          <g fill="#fde047" opacity="0.9">
+            <path d="M 19 37 L 20.5 33 L 22 37 L 26 38.5 L 22 40 L 20.5 44 L 19 40 L 15 38.5 Z" />
+            <path d="M 98 37 L 99.5 33.5 L 101 37 L 104.5 38.5 L 101 40 L 99.5 43.5 L 98 40 L 94.5 38.5 Z" />
+          </g>
+        )}
+
+        {/* Subtle cool mood shadow vignette when depressed / severely depressed */}
+        {(isSeverelyDepressed || isDepressed) && (
+          <rect
+            x="0"
+            y="0"
+            width="120"
+            height="120"
+            fill={isSeverelyDepressed ? 'rgba(15, 23, 42, 0.16)' : 'rgba(15, 23, 42, 0.08)'}
+          />
+        )}
 
         {/* Chiseled hollow cheekbone shading for Chad/Stacy & Model */}
         {profile.hasChiseledCheekbones && (
@@ -1121,12 +1249,14 @@ const AvatarFaceSvg: React.FC<{
           </g>
         )}
 
-        {/* Skin blemishes / Teen acne / Severe acne scars for < 10 looks */}
+        {/* Skin blemishes: light spots for Below Average, pronounced for Ugly / Severely Unattractive */}
         {profile.hasBlemishes && (
-          <g opacity={isDeformed ? 0.72 : 0.55}>
-            <circle cx="43" cy="64" r="1.6" fill="#b94e4e" />
-            <circle cx="46" cy="68" r="1.2" fill="#c95b5b" />
-            <circle cx="76" cy="66" r="1.5" fill="#b94e4e" />
+          <g opacity={isDeformed ? 0.72 : isUgly ? 0.58 : 0.34}>
+            <circle cx="43" cy="64" r={isBelowAverage ? 1.1 : 1.6} fill="#b94e4e" />
+            <circle cx="76" cy="66" r={isBelowAverage ? 1.0 : 1.5} fill="#b94e4e" />
+            {!isBelowAverage && (
+              <circle cx="46" cy="68" r="1.2" fill="#c95b5b" />
+            )}
             {(isUgly || isDeformed) && (
               <>
                 <circle cx="53" cy="39" r="1.4" fill="#a85252" />
@@ -1245,17 +1375,6 @@ const AvatarFaceSvg: React.FC<{
           </g>
         )}
 
-        {/* Subtle inner glass highlight border */}
-        <rect
-          x="1"
-          y="1"
-          width="118"
-          height="118"
-          rx="21"
-          fill="none"
-          stroke={status.isGod ? 'rgba(251,191,36,0.45)' : status.isMutant ? 'rgba(244,63,94,0.4)' : 'rgba(255,255,255,0.45)'}
-          strokeWidth="2"
-        />
       </g>
     </svg>
   );
@@ -1266,6 +1385,7 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
   gender,
   age,
   looks,
+  happiness,
   seedOptions,
   lang,
   sizeClassName = 'w-14 h-14 sm:w-16 sm:h-16',
@@ -1278,9 +1398,10 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
   const resolvedGender: Gender = life?.gender ?? gender ?? 'male';
   const resolvedAge: number = life?.age ?? age ?? 0;
   const resolvedLooks: number = life?.stats.looks ?? looks ?? 50;
+  const resolvedHappiness: number = life?.stats.happiness ?? happiness ?? 60;
   const resolvedSeed: AvatarProfileSeedInput = life
     ? extractAvatarPropsFromLife(life)
-    : seedOptions ?? {};
+    : { ...(seedOptions ?? {}), happiness: seedOptions?.happiness ?? resolvedHappiness };
 
   const profile = getAvatarVisualProfile(
     resolvedGender,
@@ -1308,33 +1429,39 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
   }, [openSummary]);
 
   const frameBorderClass = profile.status.isGod
-    ? 'border-amber-400/80 ring-2 ring-amber-400/35 shadow-[0_0_20px_rgba(251,191,36,0.38)] bg-slate-900/80'
+    ? 'border-amber-400/80 shadow-[0_0_14px_rgba(251,191,36,0.35)]'
     : profile.status.isMutant
-    ? 'border-rose-500/80 ring-2 ring-rose-500/30 shadow-[0_0_18px_rgba(225,29,72,0.35)] bg-zinc-900/85'
-    : profile.looksTier === 'chad_stacy'
-    ? 'border-amber-300/90 ring-2 ring-amber-200/60 shadow-md bg-white/80'
-    : profile.looksTier === 'deformed_inhuman'
-    ? 'border-slate-600/80 ring-1 ring-slate-700/40 shadow-sm bg-slate-900/40'
-    : 'border-slate-200/90 ring-1 ring-slate-900/5 shadow-sm bg-white/80';
+    ? 'border-rose-500/80 shadow-[0_0_14px_rgba(225,29,72,0.32)]'
+    : profile.looksAvatarTier === 'stacy_chad'
+    ? 'border-amber-300/90 shadow-sm'
+    : profile.looksAvatarTier === 'severely_unattractive'
+    ? 'border-slate-500/70 shadow-xs'
+    : darkChrome
+    ? 'border-slate-600/80 shadow-xs'
+    : 'border-slate-300/80 shadow-xs';
 
   const tierTextClass =
-    profile.looksTier === 'chad_stacy'
+    profile.looksAvatarTier === 'stacy_chad'
       ? darkChrome
         ? 'text-amber-300'
         : 'text-amber-700'
-      : profile.looksTier === 'model'
+      : profile.looksAvatarTier === 'model'
       ? darkChrome
         ? 'text-sky-300'
         : 'text-sky-700'
-      : profile.looksTier === 'attractive'
+      : profile.looksAvatarTier === 'attractive'
       ? darkChrome
         ? 'text-emerald-300'
         : 'text-emerald-700'
-      : profile.looksTier === 'ugly'
+      : profile.looksAvatarTier === 'below_average'
+      ? darkChrome
+        ? 'text-amber-200'
+        : 'text-amber-700'
+      : profile.looksAvatarTier === 'ugly'
       ? darkChrome
         ? 'text-orange-300'
         : 'text-orange-700'
-      : profile.looksTier === 'deformed_inhuman'
+      : profile.looksAvatarTier === 'severely_unattractive'
       ? darkChrome
         ? 'text-rose-400'
         : 'text-rose-700'
@@ -1345,9 +1472,11 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
   if (!interactive) {
     return (
       <div
-        className={`relative rounded-2xl border overflow-hidden shrink-0 backdrop-blur-sm ${sizeClassName} ${frameBorderClass}`}
+        className={`relative rounded-xl border overflow-hidden shrink-0 ${sizeClassName} ${frameBorderClass}`}
         data-testid="player-avatar"
         data-avatar-tier={profile.looksTier}
+        data-looks-tier={profile.looksAvatarTier}
+        data-happiness-tier={profile.happinessTier}
         data-avatar-stage={profile.ageStage}
       >
         <AvatarFaceSvg profile={profile} />
@@ -1360,13 +1489,15 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
       <button
         type="button"
         onClick={() => setOpenSummary((v) => !v)}
-        aria-label={`${t('avatarPortraitAria', lang)} — ${l(profile.tierLabel, lang)} (${profile.looks}%)`}
+        aria-label={`${t('avatarPortraitAria', lang)} — ${l(profile.looksAvatarLabel, lang)} (${profile.looks}%) · ${l(profile.happinessLabel, lang)}`}
         aria-expanded={openSummary}
-        title={`${l(profile.tierLabel, lang)} · ${profile.looks}%`}
+        title={`${l(profile.looksAvatarLabel, lang)} · ${profile.looks}% · ${l(profile.happinessLabel, lang)}`}
         data-testid="player-avatar-btn"
         data-avatar-tier={profile.looksTier}
+        data-looks-tier={profile.looksAvatarTier}
+        data-happiness-tier={profile.happinessTier}
         data-avatar-stage={profile.ageStage}
-        className={`relative block rounded-2xl border overflow-hidden shrink-0 backdrop-blur-sm transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${sizeClassName} ${frameBorderClass}`}
+        className={`relative block rounded-xl border overflow-hidden shrink-0 transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${sizeClassName} ${frameBorderClass}`}
       >
         <AvatarFaceSvg profile={profile} />
       </button>
@@ -1402,13 +1533,13 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
 
           <div className="flex items-center gap-3">
             <div
-              className={`w-16 h-16 rounded-2xl border overflow-hidden shrink-0 ${frameBorderClass}`}
+              className={`w-[72px] h-[72px] rounded-xl border overflow-hidden shrink-0 ${frameBorderClass}`}
             >
               <AvatarFaceSvg profile={profile} />
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <div className={`text-sm font-black leading-tight ${tierTextClass}`}>
-                {l(profile.tierLabel, lang)}
+                {l(profile.looksAvatarLabel, lang)}
               </div>
               <div
                 className={`text-xs font-semibold tabular-nums ${
@@ -1417,47 +1548,24 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
               >
                 {t('avatarLooksStatLabel', lang)}: <span className="font-mono-nums font-extrabold">{profile.looks}%</span>
               </div>
-                <div
-                  className={`text-[11px] font-medium ${
-                    darkChrome ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  {l(profile.stageLabel, lang)}
-                </div>
+              <div
+                className={`text-xs font-semibold tabular-nums ${
+                  darkChrome ? 'text-slate-300' : 'text-slate-600'
+                }`}
+              >
+                {t('avatarMoodStatLabel', lang)}: <span className="font-extrabold">{l(profile.happinessLabel, lang)}</span>
+              </div>
+              <div
+                className={`text-[11px] font-medium ${
+                  darkChrome ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                {l(profile.stageLabel, lang)}
               </div>
             </div>
+          </div>
 
-            <div
-              className={`mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-2.5 py-1.5 text-[11px] ${
-                darkChrome
-                  ? 'bg-slate-800/80 text-slate-200'
-                  : 'bg-slate-50 text-slate-700 border border-slate-200/80'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <span
-                  className="inline-block w-2.5 h-2.5 rounded-full border border-slate-400/70 shrink-0"
-                  style={{ backgroundColor: profile.palette.skinBase }}
-                />
-                <span>{l(profile.skinToneLabel, lang)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <span
-                  className="inline-block w-2.5 h-2.5 rounded-full border border-slate-400/70 shrink-0"
-                  style={{ backgroundColor: profile.palette.hairBase }}
-                />
-                <span>{l(profile.hairColorLabel, lang)}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <span
-                  className="inline-block w-2.5 h-2.5 rounded-full border border-slate-400/70 shrink-0"
-                  style={{ backgroundColor: profile.palette.eyeColor }}
-                />
-                <span>{l(profile.eyeColorLabel, lang)}</span>
-              </span>
-            </div>
-
-            <div className="mt-2.5">
+          <div className="mt-2.5">
               <div
                 className={`h-1.5 w-full rounded-full overflow-hidden ${
                   darkChrome ? 'bg-slate-800' : 'bg-slate-200'
@@ -1465,15 +1573,17 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
               >
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    profile.looksTier === 'chad_stacy'
+                    profile.looksAvatarTier === 'stacy_chad'
                       ? 'bg-gradient-to-r from-amber-400 to-yellow-500'
-                      : profile.looksTier === 'model'
+                      : profile.looksAvatarTier === 'model'
                       ? 'bg-gradient-to-r from-sky-500 to-indigo-500'
-                      : profile.looksTier === 'attractive'
+                      : profile.looksAvatarTier === 'attractive'
                       ? 'bg-emerald-500'
-                      : profile.looksTier === 'average'
+                      : profile.looksAvatarTier === 'average'
                       ? 'bg-slate-500'
-                      : profile.looksTier === 'ugly'
+                      : profile.looksAvatarTier === 'below_average'
+                      ? 'bg-amber-500'
+                      : profile.looksAvatarTier === 'ugly'
                       ? 'bg-orange-500'
                       : 'bg-rose-600'
                   }`}
@@ -1544,18 +1654,18 @@ export const NpcAvatar: React.FC<NpcAvatarProps> = ({
   );
 
   const borderClass = !isAlive
-    ? 'border-slate-300 bg-slate-100 grayscale opacity-75'
+    ? 'border-slate-300 grayscale opacity-75'
     : person?.role === 'spouse' || person?.role === 'partner'
-    ? 'border-rose-300 ring-1 ring-rose-200/70 bg-rose-50/60'
+    ? 'border-rose-300'
     : person?.officialTitle
-    ? 'border-amber-400 ring-1 ring-amber-300/70 bg-amber-50/70'
+    ? 'border-amber-400'
     : person?.isBestFriend
-    ? 'border-indigo-300 ring-1 ring-indigo-200/70 bg-indigo-50/60'
-    : 'border-slate-200/90 ring-1 ring-slate-900/5 bg-white';
+    ? 'border-indigo-300'
+    : 'border-slate-200/90';
 
   return (
     <div
-      className={`relative rounded-2xl border overflow-hidden shrink-0 shadow-xs ${sizeClassName} ${borderClass} ${className}`}
+      className={`relative rounded-xl border overflow-hidden shrink-0 shadow-xs ${sizeClassName} ${borderClass} ${className}`}
       data-testid={person ? `npc-avatar-${person.id}` : npc ? `npc-avatar-${npc.id}` : 'npc-avatar'}
       data-npc-role={person?.role ?? 'npc'}
       data-avatar-skin-tone={profile.skinTone}
